@@ -20,6 +20,7 @@ extends Area2D
 @export var idle_animation := "idle"
 @export var open_animation := "open"
 @export var coin_count := 5
+@export var fade_duration := 0.5
 ## A cursed chest bites: opening it costs the player a heart and pays double.
 ## It is tinted so the player can see the risk before they swing.
 @export var cursed := false
@@ -78,6 +79,17 @@ func _on_area_entered(area: Area2D) -> void:
 	if cursed:
 		_bite(area.get_parent())
 	_spawn_coins()
+	# Fade out and lose collision so the chest is no longer solid.
+	var tween := create_tween()
+	tween.tween_property(sprite, "modulate:a", 0.0, fade_duration)
+	tween.tween_callback(_disable_collision)
+	tween.tween_callback(queue_free)
+
+
+func _disable_collision() -> void:
+	monitoring = false
+	collision_layer = 0
+	collision_mask = 0
 
 
 ## The curse: one heart, taken from whoever opened it.

@@ -6,6 +6,7 @@ extends CanvasLayer
 ## make room. A CanvasLayer so it draws over the bench panel that opens it.
 
 signal closed
+signal purchase_succeeded
 
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const EchoIcon := preload("res://scripts/ui/echo_icon.gd")
@@ -23,7 +24,7 @@ var _rows: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	# Above the bench panel (layer 32): this is only opened from the bench now.
+	# Opened only by the merchant interaction.
 	layer = 33
 	visible = false
 	_build()
@@ -181,12 +182,14 @@ func _on_press(id: String) -> void:
 	if GameState.has_echo(id):
 		GameState.toggle_echo(id)
 	else:
-		GameState.buy_echo(id)
+		if GameState.buy_echo(id):
+			purchase_succeeded.emit()
 	_refresh()
 
 
 func _on_upgrade(id: String) -> void:
-	GameState.upgrade_echo(id)
+	if GameState.upgrade_echo(id):
+		purchase_succeeded.emit()
 	_refresh()
 
 

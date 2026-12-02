@@ -23,7 +23,7 @@ const ROOM_MONSTER := {
 	"forge": "BAT",
 	"eye_well": "FLYING_EYE",
 	"goblin_den": "GOBLIN",
-	"bone_hall": "SKELETON",
+	"bone_hall": "LICH_KING",
 }
 ## Rooms that must never hold an enemy, and must never get a trigger.
 const EMPTY_ROOMS: Array[String] = ["hall", "shaft"]
@@ -191,7 +191,7 @@ static func make_mimic(cell_centre: Vector2, room_name: String,
 	e.set_script(MIMIC_SCRIPT)
 	e.data = DB.MIMIC
 # The audio map is keyed on the species, so a Mimic needs to say so.
-	e.species = "mimic"
+	e.set("species", "mimic")
 	e.position = cell_centre
 	e.home_position = cell_centre
 	e.name = "Mimic_%s_%s" % [room_name, suffix]
@@ -214,11 +214,12 @@ static func make_enemy(key: String, cell_centre: Vector2, room_name: String,
 	# caller remember which is which.
 	e.data = DB.BY_KEY[key.to_lower()]
 # The audio map is keyed on the lowercase species name.
-	e.species = key.to_lower()
+	e.set("species", key.to_lower())
 	e.position = cell_centre
 	e.home_position = cell_centre
-	e.boss = is_boss
-	e.player = player
+	e.set("boss", is_boss)
+	if player != null:
+		e.set("player", player)
 	e.name = "Enemy_%s_%d_%d" % [room_name,
 			int(cell_centre.x), int(cell_centre.y)]
 	return e

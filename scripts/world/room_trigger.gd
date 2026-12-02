@@ -21,6 +21,11 @@ func _on_body_entered(body: Node2D) -> void:
 	var state := get_node_or_null("/root/GameState")
 	if state != null:
 		state.call("mark_explored", room_name)
+	var root := get_tree().current_scene
+	if root != null:
+		var dungeon := root.get_node_or_null("Dungeon")
+		if dungeon != null and dungeon.has_method("_on_room_entered"):
+			dungeon.call("_on_room_entered", room_name)
 	var woke := 0
 	for enemy in _room_enemies():
 		if not enemy.active:

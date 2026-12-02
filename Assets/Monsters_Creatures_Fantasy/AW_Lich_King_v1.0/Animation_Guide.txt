@@ -1,0 +1,73 @@
+AW - LICH KING - ANIMATION GUIDE (v1.0)
+by artistworld
+
+All animations face RIGHT (flip horizontally for left). The Lich is ~115 px tall and FLOATS ~6 px above
+the ground. Every body animation uses the same pivot: x=96, y=164 (the ground point under it; put the
+shadow there). Cells only grow to the right, so all animations line up without offsets.
+Frame times vary per frame on purpose (weight and impact). Use the ms lists below, not a fixed fps.
+
+------------------------------------------------------------
+IDLE   LOOP
+  file    : Lich_Soul_Idle_192x168_15f.png   (cell 192x168, 15 frames)
+  ms      : 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125, 125   (total 1875 ms)
+  note    : breathing loop drawn frame by frame (the body sinks a little and rises back)
+------------------------------------------------------------
+FLOAT   LOOP
+  file    : Lich_Soul_Float_192x168_6f.png   (cell 192x168, 6 frames)
+  ms      : 120, 120, 120, 60, 130, 120   (total 670 ms)
+  speed   : move the node at 70 px/s (1x scale) while it plays
+------------------------------------------------------------
+CAST   one-shot
+  file    : Lich_Soul_Cast_272x168_14f.png   (cell 272x168, 14 frames)
+  ms      : 100, 120, 130, 160, 90, 50, 100, 80, 80, 100, 120, 130, 140, 150   (total 1550 ms)
+  frames  : 1-6 raises the staff and charges | 7 the Soul Bolt leaves the staff | the robe catches up | recovery
+  bolt    : spawn SoulBolt on frame 7 at pivot + (92, -89) (x right, y up is negative) and move it to the right (~300 px/s); play SoulBolt_Impact where it hits
+  cancel  : frames 12-13 -> combo: play StaffSweep from frame 1
+------------------------------------------------------------
+STAFFSWEEP   one-shot
+  file    : Lich_Soul_StaffSweep_272x168_15f.png   (cell 272x168, 15 frames)
+  ms      : 80, 60, 110, 50, 50, 100, 60, 90, 60, 90, 60, 90, 60, 110, 120   (total 1190 ms)
+  hitbox  : active on frames [5, 6, 7] (boxes in Data/lich.json), impact on frame 6
+  cancel  : frames 12-14 can be interrupted
+  tip     : 40-80 ms hit-stop on the impact frame (engine side)
+------------------------------------------------------------
+SUMMON   one-shot
+  file    : Lich_Soul_Summon_208x168_13f.png   (cell 208x168, 13 frames)
+  ms      : 100, 60, 110, 120, 130, 50, 80, 100, 120, 60, 120, 120, 140   (total 1310 ms)
+  circle  : on frame 7 play SummonCircle with its pivot at the Lich pivot + (29, 0); spawn your minions on SummonCircle frame 5
+------------------------------------------------------------
+TAUNT   one-shot
+  file    : Lich_Soul_Taunt_208x168_13f.png   (cell 208x168, 13 frames)
+  ms      : 110, 100, 110, 60, 120, 140, 150, 160, 140, 120, 60, 130, 140   (total 1540 ms)
+  use     : boss intro or phase change (no hitbox)
+------------------------------------------------------------
+TELEPORTOUT   one-shot
+  file    : Lich_Soul_TeleportOut_192x168_9f.png   (cell 192x168, 9 frames)
+  ms      : 80, 60, 70, 70, 80, 110, 80, 80, 120   (total 750 ms)
+  then    : the Lich is invisible after the last frame: move the node, then play TeleportIn
+------------------------------------------------------------
+TELEPORTIN   one-shot
+  file    : Lich_Soul_TeleportIn_192x168_9f.png   (cell 192x168, 9 frames)
+  ms      : 70, 70, 80, 100, 80, 80, 70, 70, 120   (total 740 ms)
+  then    : play Idle (the last frame is Idle frame 1)
+------------------------------------------------------------
+HURT   one-shot
+  file    : Lich_Soul_Hurt_256x168_7f.png   (cell 256x168, 7 frames)
+  ms      : 40, 70, 90, 60, 100, 110, 110   (total 580 ms)
+  push    : the body moves back a few px inside the cell (drawn); do not move the node during Hurt
+------------------------------------------------------------
+DEATH   one-shot
+  file    : Lich_Soul_Death_256x168_23f.png   (cell 256x168, 23 frames)
+  ms      : 60, 100, 110, 90, 110, 130, 60, 80, 90, 100, 70, 90, 100, 110, 90, 80, 80, 90, 90, 110, 150, 180, 900   (total 3070 ms)
+  hurtbox : disable at frame 1. The last frame is held 900 ms: keep it as the remains
+------------------------------------------------------------
+
+EFFECTS (FX/<Palette>/Strips) - separate sprites with their own cell and pivot
+  SoulBolt         Lich_Soul_SoulBolt_51x33_6f.png  (loop, pivot [46, 16]): pivot = front of the skull (spawn it at the Cast projectile point); it flies to the RIGHT
+  SoulBolt_Impact  Lich_Soul_SoulBolt_Impact_58x58_5f.png  (one-shot, pivot [29, 29]): pivot = center of the burst (place it where the bolt hits)
+  SummonCircle     Lich_Soul_SummonCircle_128x80_12f.png  (one-shot, pivot [64, 68]): pivot = center of the ring on the ground
+
+SHADOW (Shadow/Strips): solid dark ellipse on the ground, same cell and pivot as the body; draw it
+BELOW the Lich and set its opacity in your engine (e.g. modulate alpha 0.35). It shrinks when he rises.
+
+Hurtbox / hitbox per frame: Data/lich.json ([x, y, w, h] inside the cell; null = no hurtbox).

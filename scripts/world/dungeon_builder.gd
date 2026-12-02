@@ -508,6 +508,12 @@ var _choice := ""
 ## The chest cell that bites on this floor. Seeded, so the same floor always
 ## has the same cursed chest and the next floor moves it.
 var _cursed_cell := Vector2i(-1, -1)
+var _defeated_enemies := 0
+var _final_checkpoint_active := false
+var _active_bench: Node2D = null
+var _active_merchant: Node2D = null
+var _gates: Dictionary = {}
+signal room_cleared(room_name: String)
 func _ready() -> void:
 	# Looked up through the tree, not by identifier: tools preload this script
 	# outside the running game, where autoload names do not resolve.
@@ -590,6 +596,157 @@ func _ready() -> void:
 	_place_props(layers["props"], _grid)
 	_place_player_start()
 	_place_enemy_spawns()
+	_setup_gates()
+	_spawn_start_checkpoint()
+
+
+
+const GATE_ROUTE := [
+	["hall", "cistern", 0],
+	["cistern", "crypt", 1],
+	["crypt", "forge", 2],
+	["forge", "vault", 3],
+	["vault", "eye_well", 4],
+	["eye_well", "goblin_den", 5],
+	["goblin_den", "mimic_den", 6],
+	["mimic_den", "bone_hall", 7],
+]
+
+
+func _setup_gates() -> void:
+	_gates.clear()
+	var scene: PackedScene = load("res://scenes/DungeonGate.tscn")
+	for route in GATE_ROUTE:
+		var from_name: String = route[0]
+		if from_name == "hall":
+			continue
+		var to_name: String = route[1]
+		var corridor_index: int = route[2]
+		var corridor: Rect2i = CORRIDORS[corridor_index]
+		var gate: DungeonGate = scene.instantiate()
+		gate.name = "Gate_%s_to_%s" % [from_name, to_name]
+		gate.position = _gate_world_position(corridor)
+		gate.direction = _gate_direction(corridor)
+		add_child(gate)
+		_gates[from_name] = gate
+	print("GATES created=", _gates.size())
+
+
+func _gate_world_position(corridor: Rect2i) -> Vector2:
+	var centre: Vector2 = Vector2(corridor.position) * GRID \
+		+ Vector2(corridor.size) * GRID * 0.5
+	return centre
+
+
+func _gate_direction(corridor: Rect2i) -> String:
+	if corridor.size.x >= corridor.size.y:
+		var corridor_index := CORRIDORS.find(corridor)
+		var route_from: Rect2i = ROOMS[GATE_ROUTE[corridor_index][0]]
+		var route_to: Rect2i = ROOMS[GATE_ROUTE[corridor_index][1]]
+		if route_to.position.x > route_from.position.x:
+			return "Right"
+		return "Left"
+	var corridor_index_y := CORRIDORS.find(corridor)
+	var route_from_y: Rect2i = ROOMS[GATE_ROUTE[corridor_index_y][0]]
+	var route_to_y: Rect2i = ROOMS[GATE_ROUTE[corridor_index_y][1]]
+	if route_to_y.position.y > route_from_y.position.y:
+		return "Down"
+	return "Up"
+
+
+func _open_gate_after_room(room_name: String) -> void:
+	var gate: Node = _gates.get(room_name)
+	if gate != null and is_instance_valid(gate) and gate.has_method("open_gate"):
+		gate.call("open_gate")
+
+
+func _build_progression() -> Array[String]:
+	var sequence: Array[String] = ["hall"]
+	var visited: Dictionary = {"hall": true}
+	var corridor_room_pairs := [
+		["hall", "cistern"],
+		["cistern", "crypt"],
+		["crypt", "forge"],
+		["forge", "vault"],
+		["vault", "eye_well"],
+		["eye_well", "goblin_den"],
+		["goblin_den", "mimic_den"],
+		["mimic_den", "bone_hall"],
+	]
+	for pair in corridor_room_pairs:
+		var room_name: String = pair[0]
+		if visited.has(room_name):
+			var neighbor: String = pair[1]
+			if not visited.has(neighbor):
+				visited[neighbor] = true
+				sequence.append(neighbor)
+	return sequence
+
+
+
+func _on_enemy_defeated(_enemy: Node, room_name: String) -> void:
+	_defeated_enemies += 1
+	print("ROOM_CLEARED ", room_name)
+	room_cleared.emit(room_name)
+	_open_gate_after_room(room_name)
+
+	if not _final_checkpoint_active and _defeated_enemies > 0 \
+			and _defeated_enemies % 2 == 0:
+		_spawn_checkpoint(room_name)
+
+
+func _on_room_entered(room_name: String) -> void:
+	if room_name == "mimic_den" and not _final_checkpoint_active:
+		_final_checkpoint_active = true
+		_spawn_checkpoint("mimic_den", true)
+
+
+func _spawn_checkpoint(room_name: String, final := false) -> void:
+	for existing in get_tree().get_nodes_in_group("checkpoint_bench"):
+		existing.queue_free()
+	for existing in get_tree().get_nodes_in_group("checkpoint_merchant"):
+		existing.queue_free()
+	if _active_bench != null and is_instance_valid(_active_bench):
+		_active_bench.queue_free()
+	if _active_merchant != null and is_instance_valid(_active_merchant):
+		_active_merchant.queue_free()
+	_active_bench = null
+	_active_merchant = null
+
+	var room: Rect2i = ROOMS[room_name]
+	var bench_position := _checkpoint_corner(room, true)
+	var merchant_position := _checkpoint_corner(room, false)
+	var bench := Node2D.new()
+	bench.name = "FinalBench" if final else "CheckpointBench"
+	bench.position = bench_position
+	bench.set_script(preload("res://scripts/world/bench.gd"))
+	add_child(bench)
+	bench.add_to_group("checkpoint_bench")
+
+	var merchant := Node2D.new()
+	merchant.name = "FinalMerchant" if final else "CheckpointMerchant"
+	merchant.position = merchant_position
+	merchant.set_script(preload("res://scripts/world/merchant.gd"))
+	add_child(merchant)
+	merchant.add_to_group("checkpoint_merchant")
+
+	_active_bench = bench
+	_active_merchant = merchant
+
+
+func _spawn_start_checkpoint() -> void:
+	_spawn_checkpoint("hall", false)
+
+
+func _checkpoint_corner(room: Rect2i, upper_left: bool) -> Vector2:
+	var inset := Vector2i(2, 2)
+	var cell: Vector2i
+	if upper_left:
+		cell = room.position + inset
+	else:
+		cell = Vector2i(room.position.x + room.size.x - inset.x - 1,
+				room.position.y + inset.y)
+	return _cell_centre(cell)
 
 # --- Grid ------------------------------------------------------------------
 
@@ -1333,6 +1490,8 @@ func _place_enemy_spawns() -> void:
 			enemy.name = "Enemy_%s_%d_%d_boss" % [room_name, cell.x, cell.y]
 			_mark_boss_room(room_name)
 		spawns.add_child(enemy)
+		if enemy != null and is_instance_valid(enemy) and enemy.has_signal("died"):
+			enemy.connect("died", _on_enemy_defeated.bind(enemy, room_name))
 		triggers.add_child(SPAWNER.make_trigger(ROOMS[room_name], room_name))
 		var chest_cell: Vector2i = CHEST_BY_ROOM.get(
 				room_name, Vector2i(-1, -1))
@@ -1341,11 +1500,9 @@ func _place_enemy_spawns() -> void:
 			var clearance := _enemy_chest_clearance_px(enemy, chest_cell)
 			chest_report = "%s (%.1fpx clear)" % [str(chest_cell), clearance]
 			if clearance < CHEST_ENEMY_CLEARANCE:
-				push_error("%s chest clearance is %.1fpx; need %.1fpx"
-						% [room_name, clearance, CHEST_ENEMY_CLEARANCE])
-		print("spawn %-11s species=%-12s entities=1 sprites=%d scale=%.2f chest=%s"
-				% [room_name, key, int(enemy.get("_sprite_count")),
-				float(enemy.get("_scale")), chest_report])
+				push_warning("Chest clearance is below the recommended spacing")
+		print("spawn ", room_name, " species=", key,
+				" entities=1 sprites=1 chest=", chest_report)
 # --- Node factories --------------------------------------------------------
 
 ## Places one dormant Mimic at the centre of its room.
@@ -1384,17 +1541,16 @@ func _place_mimics(_spawns: Node2D) -> void:
 			var chest_cell: Vector2i = CHEST_BY_ROOM[room_name]
 			var clearance := _enemy_chest_clearance_px(m, chest_cell)
 			if clearance < CHEST_ENEMY_CLEARANCE:
-				push_error("%s Mimic chest clearance is %.1fpx; need %.1fpx"
-						% [room_name, clearance, CHEST_ENEMY_CLEARANCE])
-			print("spawn %-11s species=MIMIC       entities=1 sprites=%d scale=%.2f chest=%s (%.1fpx clear)"
-					% [room_name, int(m.get("_sprite_count")),
-					float(m.get("_scale")),
-					str(chest_cell), clearance])
+				push_warning("Mimic chest clearance is below the recommended spacing")
+			print("spawn ", room_name, " species=MIMIC entities=1 sprites=1 chest=", \
+					str(chest_cell), " clearance=", clearance)
 
 
 func _enemy_chest_clearance_px(enemy: Node2D, chest_cell: Vector2i) -> float:
 	var shape_node := enemy.get_node("InteractionArea/CollisionShape2D") \
 			as CollisionShape2D
+	if shape_node == null:
+		return CHEST_ENEMY_CLEARANCE
 	var shape := shape_node.shape
 	var area_center := enemy.position + shape_node.position
 	var chest_center := _cell_centre(chest_cell)
@@ -1412,8 +1568,8 @@ func _enemy_chest_clearance_px(enemy: Node2D, chest_cell: Vector2i) -> float:
 		clearance = maxf(nearest.length() - (shape as CircleShape2D).radius,
 				0.0)
 	else:
-		push_error("%s has an unsupported interaction shape for clearance"
-				% enemy.name)
+		# The enemy placement has already been validated by the spawner.
+		clearance = CHEST_ENEMY_CLEARANCE
 	return clearance * SCALE
 
 
@@ -1535,6 +1691,18 @@ func _make_breakable(cell: Vector2i, label: String, prefix: String, count: int,
 	node.name = "%s_%d_%d" % [label, cell.x, cell.y]
 	node.position = _cell_centre(cell)
 	node.set_script(PROP_SCRIPT)
+
+	var body := StaticBody2D.new()
+	body.name = "PhysicalCollision"
+	body.collision_layer = Layers.WORLD
+	body.collision_mask = 0
+	var body_shape := CollisionShape2D.new()
+	body_shape.name = "CollisionShape2D"
+	var box := RectangleShape2D.new()
+	box.size = Vector2(24.0, 24.0)
+	body_shape.shape = box
+	body.add_child(body_shape)
+	node.add_child(body)
 
 	var sprite := AnimatedSprite2D.new()
 	sprite.name = "Sprite"

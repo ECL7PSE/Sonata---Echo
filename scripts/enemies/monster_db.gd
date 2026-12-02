@@ -461,9 +461,55 @@ const SKELETON := {
 	},
 }
 
+## Boss replacement using the existing AW Lich King Shadow sprite sheets.
+const LICH_KING := {
+	"hp": 24,
+	"damage": 3,
+	"speed": 96.0,
+	"coin_min": 8,
+	"coin_max": 12,
+	"attack_cooldown": 1.10,
+	"detect_range": 160.0,
+	"scale": 0.34,
+	"body": Vector2i(96, 168),
+	"sheets": {
+		"idle": {
+			"path": "res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Soul/Strips/Lich_Soul_Idle_192x168_15f.png",
+			"frames": 15,
+			"frame_size": Vector2i(192, 168),
+			"offset": Vector2(0, -84),
+		},
+		"walk": {
+			"path": "res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Soul/Strips/Lich_Soul_Float_192x168_6f.png",
+			"frames": 6,
+			"frame_size": Vector2i(192, 168),
+			"offset": Vector2(0, -84),
+		},
+		"attack": {
+			"path": "res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Soul/Strips/Lich_Soul_StaffSweep_272x168_15f.png",
+			"frames": 15,
+			"frame_size": Vector2i(272, 168),
+			"offset": Vector2(-40, -84),
+			"damage_frames": Vector2i(5, 10),
+		},
+		"hurt": {
+			"path": "res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Soul/Strips/Lich_Soul_Hurt_256x168_7f.png",
+			"frames": 7,
+			"frame_size": Vector2i(256, 168),
+			"offset": Vector2(-32, -84),
+		},
+		"death": {
+			"path": "res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Soul/Strips/Lich_Soul_Death_256x168_23f.png",
+			"frames": 23,
+			"frame_size": Vector2i(256, 168),
+			"offset": Vector2(-32, -84),
+		},
+	},
+}
+
 
 ## Every monster key.
-const ALL := [RAT, SLIME, BAT, MUSHROOM, FLYING_EYE, GOBLIN, MIMIC, SKELETON]
+const ALL := [RAT, SLIME, BAT, MUSHROOM, FLYING_EYE, GOBLIN, MIMIC, SKELETON, LICH_KING]
 
 
 ## Key string -> the monster's dictionary.
@@ -476,4 +522,5 @@ const BY_KEY := {
 		"goblin": GOBLIN,
 		"mimic": MIMIC,
 		"skeleton": SKELETON,
+		"lich_king": LICH_KING,
 }

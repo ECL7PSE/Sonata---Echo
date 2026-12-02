@@ -10,6 +10,7 @@ const InteractPrompt := preload("res://scripts/ui/interact_prompt.gd")
 
 @export var data: Dictionary = {}
 @export var boss := false
+@export var species := ""
 var player: Node2D = null
 @export var home_position := Vector2.ZERO
 var active := false
@@ -21,7 +22,6 @@ var state: int = State.IDLE
 @onready var interaction_shape: CollisionShape2D = \
 		$InteractionArea/CollisionShape2D
 
-var species := ""
 var _sheets: Dictionary = {}
 var _scale := 1.0
 var _body_w := 16.0
@@ -80,8 +80,10 @@ func _ready() -> void:
 	if player == null:
 		_resolve_player()
 	home_position = global_position
-	_sprite_count = int(SPRITES_PER_SPECIES.get(species.to_upper(), 1))
-	var count_scale := float(SCALE_BY_SPRITE_COUNT.get(_sprite_count, 1.25))
+	# Each encounter owns exactly one intended monster sprite. The old clustered
+	# display logic was a swarm presentation and must not duplicate enemies.
+	_sprite_count = 1
+	var count_scale := 1.25
 	_scale = float(data["scale"]) * count_scale
 	if boss:
 		_scale *= BOSS_ENEMY_SCALE
@@ -110,7 +112,7 @@ func _ready() -> void:
 	interaction_area.body_exited.connect(_on_interaction_body_exited)
 	interaction_area.area_entered.connect(_on_interaction_area_entered)
 	sprite.frame_changed.connect(_on_sprite_frame_changed)
-	_prompt = InteractPrompt.make("E to fight",
+	_prompt = InteractPrompt.make("E to Fight",
 			Vector2(-80.0, -maxf(66.0, _body_h * 1.5 + 36.0)))
 	add_child(_prompt)
 	add_to_group("enemies")
@@ -158,6 +160,32 @@ func _rect(w: float, h: float) -> RectangleShape2D:
 
 
 func _build_animations() -> void:
+	if boss:
+		var lich_frames: SpriteFrames = load(
+				"res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Godot/Lich_Soul.tres")
+		sprite.sprite_frames = lich_frames
+		sprite.centered = false
+		sprite.offset = Vector2(-96, -164)
+		sprite.position = Vector2.ZERO
+		sprite.scale = Vector2(_scale, _scale)
+		sprite.visible = true
+		_visual_sprites = [sprite]
+
+		var lich_shadow: AnimatedSprite2D = get_node_or_null("LichShadow") as AnimatedSprite2D
+		if lich_shadow == null:
+			lich_shadow = AnimatedSprite2D.new()
+			lich_shadow.name = "LichShadow"
+			add_child(lich_shadow)
+		lich_shadow.sprite_frames = load(
+				"res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Godot/Lich_Shadow.tres")
+		lich_shadow.centered = false
+		lich_shadow.offset = Vector2(-96, -164)
+		lich_shadow.modulate = Color(1, 1, 1, 0.35)
+		lich_shadow.scale = Vector2(_scale, _scale)
+		lich_shadow.z_index = -1
+		_play("idle")
+		return
+
 	var frames := SpriteFrames.new()
 	frames.remove_animation("default")
 	for anim in _sheets.keys():
@@ -193,6 +221,8 @@ func _build_animations() -> void:
 
 
 func _apply_frame_offset() -> void:
+	if boss:
+		return
 	if _sheets.is_empty() or sprite.sprite_frames == null \
 			or not sprite.sprite_frames.has_animation(sprite.animation):
 		return
@@ -204,6 +234,21 @@ func _apply_frame_offset() -> void:
 
 
 func _play(anim: String) -> void:
+	if boss:
+		var mapped := "Idle"
+		match anim:
+			"walk": mapped = "Float"
+			"attack": mapped = "StaffSweep"
+			"hurt": mapped = "Hurt"
+			"death": mapped = "Death"
+			"idle": mapped = "Idle"
+		if sprite.sprite_frames != null and sprite.sprite_frames.has_animation(mapped):
+			sprite.play(mapped)
+			var shadow := get_node_or_null("LichShadow") as AnimatedSprite2D
+			if shadow != null and shadow.sprite_frames != null \
+					and shadow.sprite_frames.has_animation(mapped):
+				shadow.play(mapped)
+		return
 	if not _sheets.has(anim):
 		return
 	for visual in _visual_sprites:
@@ -213,6 +258,13 @@ func _play(anim: String) -> void:
 
 
 func _on_sprite_frame_changed() -> void:
+	if boss:
+		var shadow := get_node_or_null("LichShadow") as AnimatedSprite2D
+		if shadow != null:
+			shadow.animation = sprite.animation
+			shadow.frame = sprite.frame
+			shadow.frame_progress = sprite.frame_progress
+		return
 	_apply_frame_offset()
 	for visual in _visual_sprites:
 		if visual == sprite:

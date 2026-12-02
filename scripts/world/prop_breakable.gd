@@ -8,6 +8,12 @@ extends Area2D
 
 @export var idle_animation := "idle"
 @export var react_animation := "break"
+@export var fade_duration := 0.5
+@export var coin_chance := 0.2
+@export var coin_min := 1
+@export var coin_max := 3
+
+const CoinDrop := preload("res://scripts/items/coin_drop.gd")
 
 @onready var sprite: AnimatedSprite2D = $Sprite
 
@@ -36,6 +42,14 @@ func _on_area_entered(area: Area2D) -> void:
 			_sfx("crate_break")
 		else:
 			_sfx("vase_break")
+		# Random coins for crates and vases, not common.
+		if randf() < coin_chance:
+			_drop_coins()
+		# Fade out and lose collision so the prop is no longer solid.
+		var tween := create_tween()
+		tween.tween_property(sprite, "modulate:a", 0.0, fade_duration)
+		tween.tween_callback(_disable_collision)
+		tween.tween_callback(queue_free)
 ## Sound through the Audio autoload, if it is present.
 func _sfx(event: String, at: Variant = null) -> void:
 	var tree := get_tree()
@@ -44,3 +58,19 @@ func _sfx(event: String, at: Variant = null) -> void:
 	var audio := tree.root.get_node_or_null("Audio")
 	if audio != null:
 		audio.call("play", event, at)
+
+
+func _disable_collision() -> void:
+	monitoring = false
+	var body = get_node_or_null("PhysicalCollision")
+	if body != null:
+		body.collision_layer = 0
+		body.collision_mask = 0
+
+
+func _drop_coins() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var count := randi_range(coin_min, coin_max)
+	CoinDrop.drop.call_deferred(parent, global_position, count, 24.0, Callable())

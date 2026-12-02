@@ -41,7 +41,7 @@ const MAX_STEP_PX := 16.0
 ## from wherever the camera already was, so snapping the body from the scene's
 ## default (0,0) would slide the view across the map on the first frames.
 func snap_to_player_start() -> void:
-	var dungeon := _find_dungeon()
+	var dungeon: Node2D = _find_dungeon() as Node2D
 	if dungeon == null:
 		return
 	var marker := dungeon.get_node_or_null("PlayerStart") as Marker2D
@@ -51,6 +51,10 @@ func snap_to_player_start() -> void:
 	global_position = marker.global_position
 	velocity = Vector2.ZERO
 	if camera != null:
+		camera.limit_left = 0
+		camera.limit_top = 0
+		camera.limit_right = int(dungeon.MAP_W * dungeon.GRID * dungeon.SCALE)
+		camera.limit_bottom = int(dungeon.MAP_H * dungeon.GRID * dungeon.SCALE)
 		camera.reset_smoothing()
 
 
@@ -215,6 +219,37 @@ func _ready():
 	icon.vframes = IDLE_ROWS
 	icon.flip_h = false
 	icon.frame = 0 * 4 + _get_dir_col(last_direction)
+
+
+func _process(_delta: float) -> void:
+	if camera == null:
+		return
+	var dungeon: Node2D = _find_dungeon()
+	if dungeon == null:
+		return
+	var boss_rect: Rect2i = Rect2i()
+	for room_name: String in dungeon.ROOMS:
+		if room_name != "bone_hall":
+			continue
+		boss_rect = dungeon.ROOMS[room_name] as Rect2i
+	if boss_rect.size != Vector2i.ZERO:
+		var boss_origin := Vector2(boss_rect.position) * BUILDER.GRID * BUILDER.SCALE
+		var boss_size := Vector2(boss_rect.size) * BUILDER.GRID * BUILDER.SCALE
+		if Rect2(boss_origin, boss_size).has_point(global_position):
+			camera.limit_left = int(boss_origin.x)
+			camera.limit_top = int(boss_origin.y)
+			camera.limit_right = int(boss_origin.x + boss_size.x)
+			camera.limit_bottom = int(boss_origin.y + boss_size.y)
+			var viewport_size := get_viewport().get_visible_rect().size
+			var fit_zoom := minf(viewport_size.x / boss_size.x,
+					viewport_size.y / boss_size.y)
+			camera.zoom = Vector2.ONE * clampf(fit_zoom, 0.5, 1.0)
+			return
+	camera.zoom = Vector2.ONE
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = int(dungeon.MAP_W * dungeon.GRID * dungeon.SCALE)
+	camera.limit_bottom = int(dungeon.MAP_H * dungeon.GRID * dungeon.SCALE)
 
 func _physics_process(delta):
 	# The invincibility timer lives in Damageable._physics_process. This method

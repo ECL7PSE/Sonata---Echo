@@ -1,22 +1,36 @@
 extends Node2D
 
-## Bench = checkpoint. Resting saves the run, heals, and opens the shop.
+## Bench = checkpoint. Resting saves the run and heals the player.
 
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const InteractPrompt := preload("res://scripts/ui/interact_prompt.gd")
 
 const REACH := 44.0
+const BENCH_SCALE := 0.55
 
 var _prompt: Label
 var _menu: Control
 var _player: Node2D
 var _near := false
-var _shop: Node
 var _t := 0.0
+var _resting := false
 
 
 func _ready() -> void:
 	z_index = 3
+	scale = Vector2(BENCH_SCALE, BENCH_SCALE)
+	var body := StaticBody2D.new()
+	body.name = "BenchBody"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var body_shape := CollisionShape2D.new()
+	body_shape.name = "CollisionShape2D"
+	var body_box := RectangleShape2D.new()
+	body_box.size = Vector2(62, 30)
+	body_shape.shape = body_box
+	body_shape.position = Vector2(0, 2)
+	body.add_child(body_shape)
+	add_child(body)
 	if not InputMap.has_action("interact"):
 		InputMap.add_action("interact")
 		var ev := InputEventKey.new()
@@ -71,7 +85,7 @@ func _draw() -> void:
 
 
 func _build_prompt() -> void:
-	_prompt = InteractPrompt.make("E  REST", Vector2(-80, -66))
+	_prompt = InteractPrompt.make("E to Rest", Vector2(-80, -66))
 	add_child(_prompt)
 
 func _build_menu() -> void:
@@ -117,14 +131,8 @@ func _build_menu() -> void:
 	rest.pressed.connect(_on_rest)
 	panel.add_child(rest)
 
-	# No MAP button: the floor map lives behind TAB, not in the bench panel.
-	var shop := GothUI.make_button("SHOP", Vector2(280, 44), 16)
-	shop.position = Vector2(160, 184)
-	shop.pressed.connect(_on_shop)
-	panel.add_child(shop)
-
 	var leave := GothUI.make_button("LEAVE", Vector2(280, 44), 16)
-	leave.position = Vector2(160, 252)
+	leave.position = Vector2(160, 184)
 	leave.pressed.connect(_close)
 	panel.add_child(leave)
 
@@ -169,38 +177,35 @@ func _unhandled_input(event: InputEvent) -> void:
 func _open() -> void:
 	_menu.visible = true
 	get_tree().paused = true
-	_on_rest()
 
 
 func _close() -> void:
-	if _shop != null:
-		_shop.close()
 	_menu.visible = false
 	get_tree().paused = false
 
 
 func _on_rest() -> void:
+	if _resting or _player == null:
+		return
+	_resting = true
+	var transition := get_node_or_null("/root/SceneTransition")
+	if transition == null or not transition.has_method("run_action"):
+		_perform_rest()
+		_resting = false
+		return
+	var success: bool = await transition.call("run_action",
+			Callable(self, "_perform_rest"), false)
+	if not success:
+		_close()
+	_resting = false
+
+
+func _perform_rest() -> void:
+	if _player == null or not is_instance_valid(_player):
+		_player = _find_player()
 	if _player == null:
 		return
 	_player.call("reset_health")
-	SaveManager.save_run(_player)
-
-
-func _on_shop() -> void:
-	if _shop == null:
-		var sc = load("res://scripts/ui/shop_ui.gd")
-		if sc == null:
-			return
-		_shop = sc.new()
-		_shop.process_mode = Node.PROCESS_MODE_ALWAYS
-		add_child(_shop)
-		_shop.closed.connect(_on_shop_closed)
-	# The shop replaces the bench panel instead of stacking on it.
-	_menu.visible = false
-	_shop.open()
-
-
-func _on_shop_closed() -> void:
-	if _menu.visible:
-		return
-	_menu.visible = true
+	var save_manager := get_node_or_null("/root/SaveManager")
+	if save_manager != null:
+		save_manager.call("save_run", _player)

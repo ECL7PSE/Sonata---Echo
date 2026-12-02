@@ -38,10 +38,8 @@ func _process(_delta: float) -> void:
 	_ensure_map()
 	_ensure_shade()
 	_ensure_pending_save()
-	if _bench != null and is_instance_valid(_bench) and _hooked_player != null \
-			and is_instance_valid(_hooked_player) and _applied_scene != "":
-		return
-	_maybe_spawn_bench()
+	# Checkpoint benches are owned by DungeonProgression now. SaveManager
+	# intentionally does not create one in the starting room.
 
 
 ## The REST door lands you on a floor that has already saved the run.
@@ -104,24 +102,6 @@ func toggle_map() -> Node:
 		_map.toggle()
 		return _map
 	return null
-
-
-func _maybe_spawn_bench() -> void:
-	if not is_inside_tree():
-		return
-	var cs := get_tree().current_scene
-	if cs == null or not (cs is Node2D):
-		return
-	_apply_if_needed(cs)
-	if _bench != null and is_instance_valid(_bench):
-		return
-	var start := cs.find_child("PlayerStart", true, false) as Node2D
-	if start == null:
-		return
-	var b = load("res://scripts/world/bench.gd").new()
-	b.position = start.position + Vector2(56, 0)
-	cs.add_child(b)
-	_bench = b
 
 
 func _apply_if_needed(cs: Node) -> void:

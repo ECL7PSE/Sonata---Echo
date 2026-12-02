@@ -1,0 +1,184 @@
+[gd_resource type="SpriteFrames" load_steps=27 format=3]
+
+[ext_resource type="Texture2D" path="../FX/Soul/Strips/Lich_Soul_SoulBolt_51x33_6f.png" id="1_tex"]
+[ext_resource type="Texture2D" path="../FX/Soul/Strips/Lich_Soul_SoulBolt_Impact_58x58_5f.png" id="2_tex"]
+[ext_resource type="Texture2D" path="../FX/Soul/Strips/Lich_Soul_SummonCircle_128x80_12f.png" id="3_tex"]
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_01"]
+atlas = ExtResource("1_tex")
+region = Rect2(0, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_02"]
+atlas = ExtResource("1_tex")
+region = Rect2(51, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_03"]
+atlas = ExtResource("1_tex")
+region = Rect2(102, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_04"]
+atlas = ExtResource("1_tex")
+region = Rect2(153, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_05"]
+atlas = ExtResource("1_tex")
+region = Rect2(204, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_06"]
+atlas = ExtResource("1_tex")
+region = Rect2(255, 0, 51, 33)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_Impact_01"]
+atlas = ExtResource("2_tex")
+region = Rect2(0, 0, 58, 58)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_Impact_02"]
+atlas = ExtResource("2_tex")
+region = Rect2(58, 0, 58, 58)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_Impact_03"]
+atlas = ExtResource("2_tex")
+region = Rect2(116, 0, 58, 58)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_Impact_04"]
+atlas = ExtResource("2_tex")
+region = Rect2(174, 0, 58, 58)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SoulBolt_Impact_05"]
+atlas = ExtResource("2_tex")
+region = Rect2(232, 0, 58, 58)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_01"]
+atlas = ExtResource("3_tex")
+region = Rect2(0, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_02"]
+atlas = ExtResource("3_tex")
+region = Rect2(128, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_03"]
+atlas = ExtResource("3_tex")
+region = Rect2(256, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_04"]
+atlas = ExtResource("3_tex")
+region = Rect2(384, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_05"]
+atlas = ExtResource("3_tex")
+region = Rect2(512, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_06"]
+atlas = ExtResource("3_tex")
+region = Rect2(640, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_07"]
+atlas = ExtResource("3_tex")
+region = Rect2(768, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_08"]
+atlas = ExtResource("3_tex")
+region = Rect2(896, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_09"]
+atlas = ExtResource("3_tex")
+region = Rect2(1024, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_10"]
+atlas = ExtResource("3_tex")
+region = Rect2(1152, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_11"]
+atlas = ExtResource("3_tex")
+region = Rect2(1280, 0, 128, 80)
+
+[sub_resource type="AtlasTexture" id="AtlasTexture_SummonCircle_12"]
+atlas = ExtResource("3_tex")
+region = Rect2(1408, 0, 128, 80)
+
+[resource]
+animations = [{
+"frames": [{
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_01")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_02")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_03")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_04")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_05")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_06")
+}],
+"loop": true,
+"name": &"SoulBolt",
+"speed": 100.0
+}, {
+"frames": [{
+"duration": 6.0,
+"texture": SubResource("AtlasTexture_SoulBolt_Impact_01")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SoulBolt_Impact_02")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SoulBolt_Impact_03")
+}, {
+"duration": 10.0,
+"texture": SubResource("AtlasTexture_SoulBolt_Impact_04")
+}, {
+"duration": 14.0,
+"texture": SubResource("AtlasTexture_SoulBolt_Impact_05")
+}],
+"loop": false,
+"name": &"SoulBolt_Impact",
+"speed": 100.0
+}, {
+"frames": [{
+"duration": 6.0,
+"texture": SubResource("AtlasTexture_SummonCircle_01")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SummonCircle_02")
+}, {
+"duration": 7.0,
+"texture": SubResource("AtlasTexture_SummonCircle_03")
+}, {
+"duration": 8.0,
+"texture": SubResource("AtlasTexture_SummonCircle_04")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_05")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_06")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_07")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_08")
+}, {
+"duration": 8.0,
+"texture": SubResource("AtlasTexture_SummonCircle_09")
+}, {
+"duration": 8.0,
+"texture": SubResource("AtlasTexture_SummonCircle_10")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_11")
+}, {
+"duration": 9.0,
+"texture": SubResource("AtlasTexture_SummonCircle_12")
+}],
+"loop": false,
+"name": &"SummonCircle",
+"speed": 100.0
+}]

@@ -1,0 +1,38 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="lich_example.gd" id="1_script"]
+[ext_resource type="SpriteFrames" path="Lich_Soul.tres" id="2_body"]
+[ext_resource type="SpriteFrames" path="Lich_Shadow.tres" id="3_shadow"]
+[ext_resource type="SpriteFrames" path="Lich_Soul_FX.tres" id="4_fx"]
+
+[node name="LichExample" type="Node2D"]
+texture_filter = 1
+script = ExtResource("1_script")
+fx_frames = ExtResource("4_fx")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(110, -70)
+zoom = Vector2(3, 3)
+
+[node name="Lich" type="Node2D" parent="."]
+
+[node name="Shadow" type="AnimatedSprite2D" parent="Lich"]
+modulate = Color(1, 1, 1, 0.35)
+sprite_frames = ExtResource("3_shadow")
+animation = &"Idle"
+centered = false
+offset = Vector2(-96, -164)
+
+[node name="Body" type="AnimatedSprite2D" parent="Lich"]
+sprite_frames = ExtResource("2_body")
+animation = &"Idle"
+centered = false
+offset = Vector2(-96, -164)
+
+[node name="Label" type="Label" parent="."]
+offset_left = -90.0
+offset_top = 6.0
+offset_right = 200.0
+offset_bottom = 29.0
+theme_override_font_sizes/font_size = 8
+text = "Idle"

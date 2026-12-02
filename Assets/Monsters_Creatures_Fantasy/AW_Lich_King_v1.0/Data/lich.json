@@ -1,0 +1,1129 @@
+{
+ "name": "AW - Lich King",
+ "version": "1.0",
+ "author": "artistworld",
+ "coordinates": "pixels inside each cell, origin top-left; boxes are [x, y, w, h]",
+ "pivot": [
+  96,
+  164
+ ],
+ "ground_y": 164,
+ "float_height_px": 6,
+ "note": "every body animation uses the SAME pivot (ground point under the Lich); cells grow to the right only",
+ "palettes": [
+  "Soul",
+  "Frost",
+  "Ember",
+  "Blood"
+ ],
+ "animations": {
+  "Idle": {
+   "file": "Lich_Soul_Idle_192x168_15f.png",
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 15,
+   "ms": [
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125,
+    125
+   ],
+   "loop": true,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Idle_192x168_15f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     59,
+     51,
+     76,
+     101
+    ],
+    [
+     58,
+     51,
+     77,
+     102
+    ],
+    [
+     58,
+     52,
+     77,
+     101
+    ],
+    [
+     58,
+     54,
+     77,
+     99
+    ],
+    [
+     58,
+     54,
+     77,
+     99
+    ],
+    [
+     58,
+     55,
+     77,
+     98
+    ],
+    [
+     59,
+     55,
+     76,
+     99
+    ],
+    [
+     59,
+     56,
+     76,
+     98
+    ],
+    [
+     60,
+     56,
+     75,
+     98
+    ],
+    [
+     61,
+     55,
+     74,
+     99
+    ],
+    [
+     61,
+     54,
+     74,
+     100
+    ],
+    [
+     61,
+     53,
+     74,
+     101
+    ],
+    [
+     61,
+     52,
+     74,
+     101
+    ],
+    [
+     60,
+     51,
+     75,
+     102
+    ]
+   ]
+  },
+  "Float": {
+   "file": "Lich_Soul_Float_192x168_6f.png",
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 6,
+   "ms": [
+    120,
+    120,
+    120,
+    60,
+    130,
+    120
+   ],
+   "loop": true,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Float_192x168_6f.png",
+   "hurtbox": [
+    [
+     58,
+     57,
+     82,
+     96
+    ],
+    [
+     59,
+     54,
+     83,
+     97
+    ],
+    [
+     57,
+     51,
+     82,
+     98
+    ],
+    [
+     58,
+     51,
+     82,
+     98
+    ],
+    [
+     57,
+     58,
+     84,
+     95
+    ],
+    [
+     59,
+     59,
+     81,
+     95
+    ]
+   ],
+   "speed_px_s": 70
+  },
+  "Cast": {
+   "file": "Lich_Soul_Cast_272x168_14f.png",
+   "cell": [
+    272,
+    168
+   ],
+   "frames": 14,
+   "ms": [
+    100,
+    120,
+    130,
+    160,
+    90,
+    50,
+    100,
+    80,
+    80,
+    100,
+    120,
+    130,
+    140,
+    150
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Cast_272x168_14f.png",
+   "hurtbox": [
+    [
+     61,
+     51,
+     79,
+     100
+    ],
+    [
+     59,
+     50,
+     72,
+     99
+    ],
+    [
+     58,
+     50,
+     73,
+     98
+    ],
+    [
+     59,
+     49,
+     72,
+     98
+    ],
+    [
+     58,
+     49,
+     72,
+     98
+    ],
+    [
+     63,
+     56,
+     102,
+     93
+    ],
+    [
+     64,
+     61,
+     100,
+     88
+    ],
+    [
+     65,
+     61,
+     100,
+     88
+    ],
+    [
+     73,
+     65,
+     93,
+     85
+    ],
+    [
+     73,
+     66,
+     94,
+     85
+    ],
+    [
+     64,
+     53,
+     92,
+     99
+    ],
+    [
+     65,
+     46,
+     78,
+     106
+    ],
+    [
+     62,
+     50,
+     72,
+     101
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ],
+   "hit_frame": 7,
+   "projectile": {
+    "spawn_frame": 7,
+    "spawn_rel_pivot": [
+     92,
+     -89
+    ],
+    "effect": "SoulBolt",
+    "impact_effect": "SoulBolt_Impact"
+   },
+   "cancel_frames": [
+    12,
+    13
+   ],
+   "combo_next": "StaffSweep"
+  },
+  "StaffSweep": {
+   "file": "Lich_Soul_StaffSweep_272x168_15f.png",
+   "cell": [
+    272,
+    168
+   ],
+   "frames": 15,
+   "ms": [
+    80,
+    60,
+    110,
+    50,
+    50,
+    100,
+    60,
+    90,
+    60,
+    90,
+    60,
+    90,
+    60,
+    110,
+    120
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_StaffSweep_272x168_15f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     61,
+     43,
+     81,
+     109
+    ],
+    [
+     60,
+     44,
+     81,
+     109
+    ],
+    [
+     60,
+     51,
+     99,
+     101
+    ],
+    [
+     60,
+     56,
+     101,
+     97
+    ],
+    [
+     60,
+     56,
+     98,
+     97
+    ],
+    [
+     60,
+     40,
+     66,
+     112
+    ],
+    [
+     59,
+     41,
+     66,
+     112
+    ],
+    [
+     58,
+     49,
+     71,
+     103
+    ],
+    [
+     57,
+     50,
+     71,
+     103
+    ],
+    [
+     62,
+     50,
+     76,
+     102
+    ],
+    [
+     61,
+     51,
+     76,
+     102
+    ],
+    [
+     60,
+     49,
+     76,
+     101
+    ],
+    [
+     59,
+     50,
+     76,
+     101
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ],
+   "hit_frame": 6,
+   "hit_frames": [
+    5,
+    6,
+    7
+   ],
+   "hitbox": {
+    "5": [
+     116,
+     42,
+     79,
+     83
+    ],
+    "6": [
+     116,
+     42,
+     83,
+     83
+    ],
+    "7": [
+     116,
+     40,
+     60,
+     80
+    ]
+   },
+   "cancel_frames": [
+    12,
+    14
+   ]
+  },
+  "Summon": {
+   "file": "Lich_Soul_Summon_208x168_13f.png",
+   "cell": [
+    208,
+    168
+   ],
+   "frames": 13,
+   "ms": [
+    100,
+    60,
+    110,
+    120,
+    130,
+    50,
+    80,
+    100,
+    120,
+    60,
+    120,
+    120,
+    140
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Summon_208x168_13f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     58,
+     49,
+     73,
+     103
+    ],
+    [
+     60,
+     32,
+     67,
+     121
+    ],
+    [
+     60,
+     31,
+     67,
+     121
+    ],
+    [
+     60,
+     30,
+     67,
+     121
+    ],
+    [
+     58,
+     49,
+     75,
+     102
+    ],
+    [
+     57,
+     55,
+     74,
+     96
+    ],
+    [
+     57,
+     56,
+     74,
+     97
+    ],
+    [
+     57,
+     55,
+     74,
+     97
+    ],
+    [
+     60,
+     51,
+     75,
+     102
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     58,
+     50,
+     76,
+     101
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ],
+   "circle": {
+    "spawn_frame": 7,
+    "spawn_rel_pivot": [
+     29,
+     0
+    ],
+    "effect": "SummonCircle"
+   },
+   "impact_frame": 7
+  },
+  "Taunt": {
+   "file": "Lich_Soul_Taunt_208x168_13f.png",
+   "cell": [
+    208,
+    168
+   ],
+   "frames": 13,
+   "ms": [
+    110,
+    100,
+    110,
+    60,
+    120,
+    140,
+    150,
+    160,
+    140,
+    120,
+    60,
+    130,
+    140
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Taunt_208x168_13f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     60,
+     49,
+     75,
+     101
+    ],
+    [
+     60,
+     50,
+     73,
+     99
+    ],
+    [
+     60,
+     48,
+     81,
+     100
+    ],
+    [
+     60,
+     34,
+     72,
+     112
+    ],
+    [
+     60,
+     34,
+     71,
+     112
+    ],
+    [
+     60,
+     35,
+     72,
+     112
+    ],
+    [
+     60,
+     34,
+     71,
+     112
+    ],
+    [
+     60,
+     35,
+     72,
+     112
+    ],
+    [
+     58,
+     48,
+     76,
+     100
+    ],
+    [
+     60,
+     50,
+     73,
+     99
+    ],
+    [
+     59,
+     49,
+     76,
+     101
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ]
+  },
+  "TeleportOut": {
+   "file": "Lich_Soul_TeleportOut_192x168_9f.png",
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 9,
+   "ms": [
+    80,
+    60,
+    70,
+    70,
+    80,
+    110,
+    80,
+    80,
+    120
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_TeleportOut_192x168_9f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     60,
+     51,
+     75,
+     96
+    ],
+    [
+     59,
+     50,
+     77,
+     85
+    ],
+    [
+     61,
+     48,
+     76,
+     68
+    ],
+    [
+     71,
+     46,
+     69,
+     52
+    ],
+    null,
+    null,
+    null,
+    null
+   ],
+   "then": "invisible (move the node, then play TeleportIn)"
+  },
+  "TeleportIn": {
+   "file": "Lich_Soul_TeleportIn_192x168_9f.png",
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 9,
+   "ms": [
+    70,
+    70,
+    80,
+    100,
+    80,
+    80,
+    70,
+    70,
+    120
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_TeleportIn_192x168_9f.png",
+   "hurtbox": [
+    null,
+    null,
+    null,
+    [
+     56,
+     102,
+     76,
+     52
+    ],
+    [
+     57,
+     84,
+     76,
+     69
+    ],
+    [
+     58,
+     66,
+     76,
+     86
+    ],
+    [
+     59,
+     56,
+     76,
+     96
+    ],
+    [
+     59,
+     52,
+     76,
+     100
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ],
+   "then": "Idle"
+  },
+  "Hurt": {
+   "file": "Lich_Soul_Hurt_256x168_7f.png",
+   "cell": [
+    256,
+    168
+   ],
+   "frames": 7,
+   "ms": [
+    40,
+    70,
+    90,
+    60,
+    100,
+    110,
+    110
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Hurt_256x168_7f.png",
+   "hurtbox": [
+    [
+     60,
+     50,
+     75,
+     102
+    ],
+    [
+     56,
+     47,
+     75,
+     103
+    ],
+    [
+     53,
+     47,
+     75,
+     103
+    ],
+    [
+     58,
+     52,
+     74,
+     101
+    ],
+    [
+     60,
+     52,
+     74,
+     101
+    ],
+    [
+     58,
+     50,
+     76,
+     101
+    ],
+    [
+     60,
+     50,
+     75,
+     102
+    ]
+   ],
+   "knockback_inside_cell_px": [
+    0,
+    -2,
+    -5,
+    -3,
+    -1,
+    -1,
+    0
+   ]
+  },
+  "Death": {
+   "file": "Lich_Soul_Death_256x168_23f.png",
+   "cell": [
+    256,
+    168
+   ],
+   "frames": 23,
+   "ms": [
+    60,
+    100,
+    110,
+    90,
+    110,
+    130,
+    60,
+    80,
+    90,
+    100,
+    70,
+    90,
+    100,
+    110,
+    90,
+    80,
+    80,
+    90,
+    90,
+    110,
+    150,
+    180,
+    900
+   ],
+   "loop": false,
+   "pivot": [
+    96,
+    164
+   ],
+   "shadow_file": "Lich_Shadow_Death_256x168_23f.png",
+   "hurtbox": null,
+   "note": "disable the hurtbox when Death starts; the last frame is held 900 ms (keep it as a corpse)"
+  }
+ },
+ "effects": {
+  "SoulBolt": {
+   "file": "Lich_Soul_SoulBolt_51x33_6f.png",
+   "cell": [
+    51,
+    33
+   ],
+   "frames": 6,
+   "ms": [
+    70,
+    70,
+    70,
+    70,
+    70,
+    70
+   ],
+   "loop": true,
+   "pivot": [
+    46,
+    16
+   ],
+   "pivot_note": "pivot = front of the skull (spawn it at the Cast projectile point); it flies to the RIGHT",
+   "suggested_speed_px_s": 300
+  },
+  "SoulBolt_Impact": {
+   "file": "Lich_Soul_SoulBolt_Impact_58x58_5f.png",
+   "cell": [
+    58,
+    58
+   ],
+   "frames": 5,
+   "ms": [
+    60,
+    70,
+    90,
+    100,
+    140
+   ],
+   "loop": false,
+   "pivot": [
+    29,
+    29
+   ],
+   "pivot_note": "pivot = center of the burst (place it where the bolt hits)"
+  },
+  "SummonCircle": {
+   "file": "Lich_Soul_SummonCircle_128x80_12f.png",
+   "cell": [
+    128,
+    80
+   ],
+   "frames": 12,
+   "ms": [
+    60,
+    70,
+    70,
+    80,
+    90,
+    90,
+    90,
+    90,
+    80,
+    80,
+    90,
+    90
+   ],
+   "loop": false,
+   "pivot": [
+    64,
+    68
+   ],
+   "pivot_note": "pivot = center of the ring on the ground",
+   "summon_spawn_frame": 5
+  }
+ },
+ "sheet_rows": [
+  {
+   "animation": "Idle",
+   "y": 0,
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 15
+  },
+  {
+   "animation": "Float",
+   "y": 168,
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 6
+  },
+  {
+   "animation": "Cast",
+   "y": 336,
+   "cell": [
+    272,
+    168
+   ],
+   "frames": 14
+  },
+  {
+   "animation": "StaffSweep",
+   "y": 504,
+   "cell": [
+    272,
+    168
+   ],
+   "frames": 15
+  },
+  {
+   "animation": "Summon",
+   "y": 672,
+   "cell": [
+    208,
+    168
+   ],
+   "frames": 13
+  },
+  {
+   "animation": "Taunt",
+   "y": 840,
+   "cell": [
+    208,
+    168
+   ],
+   "frames": 13
+  },
+  {
+   "animation": "TeleportOut",
+   "y": 1008,
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 9
+  },
+  {
+   "animation": "TeleportIn",
+   "y": 1176,
+   "cell": [
+    192,
+    168
+   ],
+   "frames": 9
+  },
+  {
+   "animation": "Hurt",
+   "y": 1344,
+   "cell": [
+    256,
+    168
+   ],
+   "frames": 7
+  },
+  {
+   "animation": "Death",
+   "y": 1512,
+   "cell": [
+    256,
+    168
+   ],
+   "frames": 23
+  }
+ ]
+}
