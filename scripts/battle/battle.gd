@@ -385,9 +385,8 @@ func _build_highway() -> void:
 	# Four beat markers above the rail, retained as a live rhythm cue.
 	_make_beat_markers()
 
-	# judgement keys, one under each lane. The fourth rail has no exported
-	# keycap, so its letter is drawn with the game's own pixel font.
-	var keys := ["keycap_f.png", "keycap_g.png", "", ""]
+	# judgement keys, one under each lane. All four letters use the pixel font
+	# so F/G/J/K read identically; the exported keycap art only matches F/G.
 	var letters := ["F", "G", "J", "K"]
 	for i in LANES:
 		var cap := Control.new()
@@ -405,22 +404,11 @@ func _build_highway() -> void:
 		ps.anti_aliasing = false
 		plate.add_theme_stylebox_override("panel", ps)
 		cap.add_child(plate)
-		if keys[i] == "":
-			var key_text := _label(letters[i], 26, Color("#f2eef7"))
-			key_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			key_text.position = Vector2(0.0, 8.0)
-			key_text.size = Vector2(62.0, 34.0)
-			cap.add_child(key_text)
-		else:
-			var letter := TextureRect.new()
-			letter.texture = _key_letter(keys[i])
-			letter.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			letter.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			letter.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-			letter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			letter.position = Vector2(16.0, 10.0)
-			letter.size = Vector2(30.0, 30.0)
-			cap.add_child(letter)
+		var key_text := _label(letters[i], 26, Color("#f2eef7"))
+		key_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		key_text.position = Vector2(0.0, 8.0)
+		key_text.size = Vector2(62.0, 34.0)
+		cap.add_child(key_text)
 		_root.add_child(cap)
 
 
@@ -454,11 +442,13 @@ func _build_hud() -> void:
 	_root.add_child(_enemy_name)
 
 	_combo_label = _label("", 24, TEAL)
-	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_combo_label.offset_left = 930
-	_combo_label.offset_right = 1140
-	_combo_label.offset_top = 556
-	_combo_label.offset_bottom = 596
+	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Centred under the rail: the old right-hand box clipped the score at the
+	# screen edge and left a stray letter beside the enemy.
+	_combo_label.offset_left = TRACK_X
+	_combo_label.offset_right = TRACK_X + TRACK_W
+	_combo_label.offset_top = 568
+	_combo_label.offset_bottom = 608
 	_combo_label.visible = false
 	_combo_label.z_index = 6
 	_root.add_child(_combo_label)
@@ -1128,15 +1118,16 @@ func _process(delta: float) -> void:
 		_player_portrait.position.y = PORTRAIT_Y + sin(_bob * 2.4) * 3.0
 	if _enemy_portrait != null and is_instance_valid(_enemy_portrait):
 		# The enemy keeps moving on its own: a beat-synced forward jab, a slow
-		# sway, and a recoil kick whenever the player lands a note.
-		var beat_pulse := pow(1.0 - bp, 4.0)
-		_enemy_recoil = maxf(0.0, _enemy_recoil - delta * 5.0)
+		# sway, and a recoil kick whenever the player lands a note. Every term
+		# eases in and out so the motion never snaps.
+		var beat_jab := sin(bp * PI) * 6.0
+		_enemy_recoil *= exp(-delta * 5.0)
 		_enemy_portrait.position = Vector2(
-				PORTRAIT_X_ENEMY + sin(_bob * 1.6) * 5.0
-					- beat_pulse * 14.0 + _enemy_recoil * 12.0,
-				PORTRAIT_Y + sin(_bob * 2.1 + 1.3) * 4.0 - beat_pulse * 4.0)
+				PORTRAIT_X_ENEMY + sin(_bob * 1.1) * 4.0
+					- beat_jab + _enemy_recoil * 9.0,
+				PORTRAIT_Y + sin(_bob * 1.4 + 1.3) * 2.5 - beat_jab * 0.15)
 		_enemy_portrait.rotation = _slump(_enemy_portrait) \
-				+ sin(_bob * 1.9) * 0.035 - beat_pulse * 0.05
+				+ sin(_bob * 1.2) * 0.02 - beat_jab * 0.006
 	# The player's health bar glides toward its new value instead of snapping.
 	var k := 1.0 - exp(-delta * 9.0)
 	_p_show = lerpf(_p_show, _p_target, k)
