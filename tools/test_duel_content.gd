@@ -11,10 +11,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	if DuelData.SONG_BY_SPECIES.size() != DuelData.GEM_SLOT_ORDER.size():
-		_fails.append("song mapping does not cover the eight gem slots")
-	if DuelData.BEATMAP_BY_SPECIES.size() != DuelData.GEM_SLOT_ORDER.size():
-		_fails.append("beatmap mapping does not cover the eight gem slots")
+	if DuelData.SONG_BY_SPECIES.size() != DuelData.GEM_SLOT_ORDER.size() + 1:
+		_fails.append("song mapping must cover eight species and Phase 2")
+	if DuelData.BEATMAP_BY_SPECIES.size() != DuelData.GEM_SLOT_ORDER.size() + 1:
+		_fails.append("beatmap mapping must cover eight species and Phase 2")
 	if DuelData.GEM_BY_SPECIES.size() != DuelData.GEM_SLOT_ORDER.size():
 		_fails.append("gem mapping does not cover the eight slots")
 
@@ -67,8 +67,35 @@ func _run() -> void:
 		print("%s rows=%d song_length=%.3fs gem=%s"
 				% [species, row_count, stream.get_length(), gem_path])
 
+	var phase_2_song := str(DuelData.SONG_BY_SPECIES.get("BOSS_PHASE_2", ""))
+	var phase_2_beatmap := str(DuelData.BEATMAP_BY_SPECIES.get(
+			"BOSS_PHASE_2", ""))
+	if phase_2_song.is_empty() or phase_2_beatmap.is_empty():
+		_fails.append("Phase 2 is missing a song or beatmap mapping")
+	else:
+		var phase_2_stream := load(phase_2_song) as AudioStream
+		if phase_2_stream == null or phase_2_stream.get_length() <= 0.0:
+			_fails.append("Phase 2 song is missing or has no length")
+		var phase_2_file := FileAccess.open(phase_2_beatmap, FileAccess.READ)
+		if phase_2_file == null:
+			_fails.append("Phase 2 beatmap could not be opened")
+		else:
+			var phase_2_header := phase_2_file.get_csv_line()
+			var phase_2_seconds := phase_2_header.find("seconds")
+			var phase_2_rows := 0
+			while not phase_2_file.eof_reached():
+				var phase_2_row := phase_2_file.get_csv_line()
+				if phase_2_seconds >= 0 and phase_2_row.size() > phase_2_seconds \
+						and phase_2_row[phase_2_seconds].is_valid_float():
+					phase_2_rows += 1
+			if phase_2_rows == 0:
+				_fails.append("Phase 2 beatmap has no valid note rows")
+			print("BOSS_PHASE_2 rows=%d song_length=%.3fs"
+					% [phase_2_rows,
+					0.0 if phase_2_stream == null else phase_2_stream.get_length()])
+
 	if _fails.is_empty():
-		print("RESULT: OK - all eight species have unique duel assets")
+		print("RESULT: OK - all species and Phase 2 assets are mapped")
 		quit(0)
 		return
 	for failure in _fails:

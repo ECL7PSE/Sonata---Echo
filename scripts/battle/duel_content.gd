@@ -10,6 +10,9 @@ const SONG_BY_SPECIES := {
 	"GHOST": "res://audio/Music/Ghost.mp3",
 	"MIMIC": "res://audio/Music/Mimic.mp3",
 	"BOSS": "res://audio/Music/Inferno Sonata (BOSS).mp3",
+	## Phase 2 of the Lich King encounter: a faster, harder variation of the
+	## boss theme with its own beatmap.
+	"BOSS_PHASE_2": "res://audio/Music/True Form (Phase 2) - 180 BPM Variation.mp3",
 }
 
 const BEATMAP_BY_SPECIES := {
@@ -21,6 +24,8 @@ const BEATMAP_BY_SPECIES := {
 	"GHOST": "res://audio/CSV/Ghost-beats.csv",
 	"MIMIC": "res://audio/CSV/Mimic-beats.csv",
 	"BOSS": "res://audio/CSV/Inferno Sonata (BOSS)-beats.csv",
+	## Beatmap for the Phase 2 rhythm battle.
+	"BOSS_PHASE_2": "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.csv",
 }
 
 const GEM_SLOT_ORDER: Array[String] = [

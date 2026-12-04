@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dhorqxiisf3qh"
+path="res://.godot/imported/True Form (Phase 2) - 180 BPM Variation.mp3-69377545a9f43565a317f55816009f09.mp3str"
+
+[deps]
+
+source_file="res://audio/Music/True Form (Phase 2) - 180 BPM Variation.mp3"
+dest_files=["res://.godot/imported/True Form (Phase 2) - 180 BPM Variation.mp3-69377545a9f43565a317f55816009f09.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

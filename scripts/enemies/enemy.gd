@@ -5,6 +5,9 @@ class_name Enemy
 signal activated()
 signal died()
 signal duel_death_animation_finished()
+## Emitted once the Lich King's Phase 1 transformation attack has finished
+## playing, so the battle can start Phase 2.
+signal transformation_finished()
 
 enum State { IDLE, HURT, DEAD }
 
@@ -39,6 +42,17 @@ var _battle_cooldown := 0.0
 var _last_swing_hit := -1
 var _dead_handled := false
 var _duel_death_started := false
+## Current boss duel phase: 1 for the opening rhythm battle, 2 once the
+## transformation attack has completed. Non-boss species stay at 1.
+var phase := 1
+## True while the transformation attack is playing; guards against a second
+## transformation and against re-entering Phase 2.
+var _phase_transition_active := false
+## Screen shake during the transformation attack, driven by decaying jitter on
+## the Camera2D offset so it always returns to zero.
+var _shake_time_left := 0.0
+var _shake_duration := 0.0
+const SHAKE_STRENGTH := 14.0
 
 const SPRITES_PER_SPECIES := {
 	"RAT": 1,
@@ -359,6 +373,17 @@ func _hide_enemy_prompts() -> void:
 
 
 func _process(delta: float) -> void:
+	if _shake_time_left > 0.0:
+		_shake_time_left = maxf(_shake_time_left - delta, 0.0)
+		var cam := _get_camera()
+		if cam != null:
+			var t := 0.0
+			if _shake_duration > 0.0:
+				t = _shake_time_left / _shake_duration
+			cam.offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) \
+				* SHAKE_STRENGTH * t
+			if _shake_time_left <= 0.0:
+				cam.offset = Vector2.ZERO
 	if FLYING_SPECIES.has(species.to_upper()) and state != State.DEAD:
 		_bob_time += delta
 		var bob := sin(_bob_time * FLY_BOB_SPEED) * FLY_BOB_AMPLITUDE
@@ -454,6 +479,75 @@ func finish_duel_death() -> Signal:
 		return tree_exited
 	_remove_after_death()
 	return tree_exited
+
+
+## Begins the Lich King's Phase 1 transformation: swaps to the blue Frost
+## palette, plays the StaffSweep attack animation, and shakes the screen.
+## Returns transformation_finished, which fires once the attack animation ends.
+func begin_phase_transition() -> Signal:
+	if _phase_transition_active:
+		return transformation_finished
+	_phase_transition_active = true
+	phase = 2
+	_set_frost_palette()
+	_play("attack")
+	_start_camera_shake(1.5)
+	sprite.animation_finished.connect(_on_transition_animation_finished, CONNECT_ONE_SHOT)
+	if not sprite.is_playing():
+		_on_transition_animation_finished()
+	return transformation_finished
+
+
+func _on_transition_animation_finished() -> void:
+	_stop_camera_shake()
+	transformation_finished.emit()
+
+
+## Swaps the boss sprite (and its shadow's animation source) to the existing
+## Frost palette sheets so the transformation reads as a clear color change.
+## Frost strips share the Soul strips' frame sizes, so offset, scale and
+## framing carry over without positioning or scaling glitches.
+func _set_frost_palette() -> void:
+	var frost := load(
+			"res://Assets/Monsters_Creatures_Fantasy/AW_Lich_King_v1.0/Godot/Lich_Frost.tres")
+	if frost is SpriteFrames:
+		sprite.sprite_frames = frost
+	var shadow := get_node_or_null("LichShadow") as AnimatedSprite2D
+	if shadow != null and shadow.sprite_frames != null:
+		shadow.play(sprite.animation)
+		shadow.frame = sprite.frame
+
+
+## Starts a decaying screen shake on the game Camera2D for the given duration.
+func _start_camera_shake(duration: float) -> void:
+	_shake_duration = duration
+	_shake_time_left = duration
+
+
+## Stops the screen shake and returns the Camera2D offset to zero.
+func _stop_camera_shake() -> void:
+	_shake_time_left = 0.0
+	_shake_duration = 0.0
+	var cam := _get_camera()
+	if cam != null:
+		cam.offset = Vector2.ZERO
+
+
+## Finds the Camera2D (owned by the player) so the transform can shake the screen.
+func _get_camera() -> Camera2D:
+	var p: Node2D = player
+	if p == null or not is_instance_valid(p):
+		var root := get_tree().current_scene
+		if root != null:
+			for child in root.get_children():
+				if child.has_method("take_damage") and child.has_method("do_attack"):
+					p = child as Node2D
+					break
+	if p != null:
+		var cam := p.get_node_or_null("Camera2D")
+		if cam is Camera2D:
+			return cam
+	return null
 
 
 func was_defeated_by_duel() -> bool:

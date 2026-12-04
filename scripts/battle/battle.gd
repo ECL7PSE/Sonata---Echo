@@ -138,6 +138,12 @@ var _chart_rng := RandomNumberGenerator.new()
 var _duel_bus_mix_saved := false
 var _previous_music_bus_volume_db := 0.0
 var _previous_sfx_bus_volume_db := 0.0
+## Current boss duel phase: 1 for the opening rhythm battle, 2 for the final
+## rhythm battle after the Lich King's transformation. Kept at 1 for every
+## non-boss species.
+var _phase := 1
+## Set once phase 2 has begun so the transformation can never run a second time.
+var _phase_2_started := false
 
 
 func _ready() -> void:
@@ -152,7 +158,7 @@ func is_active() -> bool:
 	return _active
 
 
-func start(enemy: Node, player: Node2D) -> void:
+func start(enemy: Node, player: Node2D, phase: int = 1) -> void:
 	if _active or _ending or enemy == null or player == null:
 		return
 	if DisplayServer.get_name() == "headless":
@@ -168,6 +174,8 @@ func start(enemy: Node, player: Node2D) -> void:
 
 	_enemy = enemy
 	_player = player
+	_phase = maxi(phase, int(enemy.get("phase"))) if bool(enemy.get("boss")) else phase
+	_phase_2_started = _phase >= 2
 	_active = true
 	last_result = &""
 
@@ -192,14 +200,17 @@ func _prepare_battle() -> void:
 	_hud = get_tree().current_scene.get_node_or_null("HealthUI")
 	if _hud != null:
 		_hud.visible = false
-	if _player.has_signal("health_changed"):
+	var health_callable := Callable(self, "_refresh_player_bar")
+	if _player.has_signal("health_changed") \
+			and not _player.is_connected("health_changed", health_callable):
 		_player.health_changed.connect(_refresh_player_bar)
 	_refresh_player_bar()
 	_clear_duelists()
 	_build_duelists()
 	_root.visible = true
 	_root.modulate.a = 1.0
-	if _player.has_signal("died"):
+	var death_callable := Callable(self, "_on_player_died")
+	if _player.has_signal("died") and not _player.is_connected("died", death_callable):
 		_player.died.connect(_on_player_died)
 
 
@@ -656,7 +667,11 @@ func _duel_bar(right_aligned: bool, with_frame: bool) -> TextureRect:
 func _start_music() -> bool:
 	_stop_music()
 	var species := _species_key()
-	var path := str(DuelData.SONG_BY_SPECIES.get(species, ""))
+	var path := ""
+	if species == "BOSS" and _phase == 2:
+		path = str(DuelData.SONG_BY_SPECIES.get("BOSS_PHASE_2", ""))
+	else:
+		path = str(DuelData.SONG_BY_SPECIES.get(species, ""))
 	if path.is_empty():
 		push_error("No duel soundtrack is mapped for species: " + species)
 		return false
@@ -748,7 +763,11 @@ func _start_chart() -> void:
 		return
 	_pattern.clear()
 	var species := _species_key()
-	var beatmap_path := str(DuelData.BEATMAP_BY_SPECIES.get(species, ""))
+	var beatmap_path := ""
+	if species == "BOSS" and _phase == 2:
+		beatmap_path = str(DuelData.BEATMAP_BY_SPECIES.get("BOSS_PHASE_2", ""))
+	else:
+		beatmap_path = str(DuelData.BEATMAP_BY_SPECIES.get(species, ""))
 	var rows := _load_beatmap(beatmap_path, species)
 	_beat_sec = _estimate_beat_seconds(rows)
 	rows = _difficulty_rows(rows)
@@ -789,6 +808,26 @@ func _start_chart() -> void:
 		black_times.append("%.3f" % float(note["time"]))
 	print("black note times: ", ", ".join(black_times))
 	_validate_hold_clearance()
+
+
+## Prepares and starts the Phase 2 rhythm board: rebuilds the duelists, loads
+## the Phase 2 music and beatmap, and starts the countdown. Called from a
+## SceneTransition run_action so the board fades in after the transformation.
+func _setup_phase_2_chart() -> void:
+	_phase = 2
+	_phase_2_started = true
+	_active = true
+	_ending = false
+	last_result = &""
+	_prepare_battle()
+	_start_chart()
+
+
+func _is_boss_phase_1() -> bool:
+	if not _phase_2_started and _enemy != null and is_instance_valid(_enemy):
+		if bool(_enemy.get("boss")) and int(_enemy.get("phase")) == 1:
+			return true
+	return false
 
 
 func _species_key() -> String:
@@ -1640,6 +1679,40 @@ func _finish_duel_victory() -> void:
 		push_error("Victory duel has no living enemy to animate.")
 		last_result = &"aborted"
 		return
+
+	# Phase 1 victory transforms the Lich King instead of killing it: the
+	# boss plays its transformation attack in the dungeon, then the second
+	# phase duel begins. Phase 2 (and every non-boss species) proceeds to the
+	# normal defeat animation below.
+	if _is_boss_phase_1():
+		if not _enemy.has_method("begin_phase_transition"):
+			push_error("Phase 1 boss does not implement begin_phase_transition.")
+			last_result = &"aborted"
+			return
+		var player := _player
+		var enemy := _enemy
+		_player_process_mode_before_victory = player.process_mode
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+		var transition_finished: Signal = enemy.call("begin_phase_transition")
+		await transition_finished
+		if not is_instance_valid(enemy):
+			push_error("Victory enemy was removed during its transformation.")
+			_restore_player_after_victory(player)
+			last_result = &"aborted"
+			return
+		_restore_player_after_victory(player)
+		var transition := get_node_or_null("/root/SceneTransition")
+		if transition != null:
+			var transitioned: bool = await transition.run_action(
+					Callable(self, "_setup_phase_2_chart"), true)
+			if not transitioned:
+				push_error("Battle could not start the Phase 2 transition.")
+				_setup_phase_2_chart()
+		else:
+			push_error("Battle requires the SceneTransition autoload.")
+			_setup_phase_2_chart()
+		return
+
 	if not _enemy.has_method("die_from_duel") \
 			or not _enemy.has_method("finish_duel_death"):
 		push_error("Victory enemy does not implement the duel death flow.")

@@ -155,6 +155,7 @@ func save_run(player: Node) -> void:
 	cfg.set_value("run", "echo_levels", GameState.echo_levels)
 	cfg.set_value("run", "explored", GameState.explored)
 	cfg.set_value("run", "boss_rooms", GameState.boss_rooms)
+	cfg.set_value("run", "defeated_rooms", GameState.defeated_rooms)
 	cfg.set_value("run", "shade_coins", shade_coins)
 	cfg.set_value("run", "shade_scene", shade_scene)
 	cfg.set_value("run", "shade_pos", shade_pos)
@@ -191,6 +192,7 @@ func load_save() -> void:
 		GameState.echo_levels = lv.duplicate()
 	GameState.explored = _strings(cfg.get_value("run", "explored", []))
 	GameState.boss_rooms = _strings(cfg.get_value("run", "boss_rooms", []))
+	GameState.defeated_rooms = _strings(cfg.get_value("run", "defeated_rooms", []))
 	shade_coins = int(cfg.get_value("run", "shade_coins", 0))
 	shade_scene = str(cfg.get_value("run", "shade_scene", ""))
 	shade_pos = cfg.get_value("run", "shade_pos", Vector2.ZERO)
@@ -206,6 +208,22 @@ func _strings(value) -> Array[String]:
 			out.append(str(v))
 	return out
 
+## Saves the run from wherever the player is standing, for quit-to-menu and
+## closing the window. Does nothing on the start screen, where there is no player.
+func save_current() -> void:
+	if not is_inside_tree():
+		return
+	var cs := get_tree().current_scene
+	if cs == null:
+		return
+	var p := _find_player(cs)
+	if p != null:
+		save_run(p)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_current()
 
 func clear_save() -> void:
 	has_run = false
@@ -243,7 +261,12 @@ func on_death() -> void:
 	var where := ""
 	if is_inside_tree() and get_tree().current_scene != null:
 		where = get_tree().current_scene.scene_file_path
+	var cleared_rooms := GameState.defeated_rooms.duplicate()
+	var kept_gems := GameState.gems_collected.duplicate()
 	GameState.reset()
+	GameState.defeated_rooms.assign(cleared_rooms)
+	GameState.gems_collected.assign(kept_gems)
+	GameState.gems_changed.emit()
 	if keep > 0:
 		GameState.add_coins(keep)
 	clear_save()

@@ -97,6 +97,7 @@ var echoes_equipped: Array[String] = []
 var explored: Array[String] = []
 ## Rooms that hold a boss, for the map.
 var boss_rooms: Array[String] = []
+var defeated_rooms: Array[String] = []
 
 ## How far each owned echo has been reinforced at the bench: id -> 0..ECHO_LEVEL_MAX.
 var echo_levels := {}
@@ -238,6 +239,19 @@ func mark_boss_room(room_name: String) -> void:
 	boss_rooms.append(room_name)
 
 
+func has_defeated_room(room_name: String) -> bool:
+	return room_name in defeated_rooms
+
+
+func get_defeated_rooms() -> Array[String]:
+	return defeated_rooms
+
+
+func mark_room_defeated(room_name: String) -> void:
+	if not room_name.is_empty() and room_name not in defeated_rooms:
+		defeated_rooms.append(room_name)
+
+
 ## Adds coins and notifies the HUD. Returns the new total.
 func add_coins(amount: int) -> int:
 	if amount == 0:
@@ -301,3 +315,4 @@ func reset() -> void:
 	pending_save = false
 	coins_changed.emit(coins)
 	gems_changed.emit()
+	defeated_rooms.clear()

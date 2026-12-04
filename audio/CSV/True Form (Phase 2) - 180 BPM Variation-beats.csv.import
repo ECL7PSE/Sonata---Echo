@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dcnhbm8umbj3i"
+
+[deps]
+
+files=["res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.bar.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.beat.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.seconds.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.timecode.translation"]
+
+source_file="res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.csv"
+dest_files=["res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.bar.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.beat.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.seconds.translation", "res://audio/CSV/True Form (Phase 2) - 180 BPM Variation-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -596,6 +596,7 @@ func _ready() -> void:
 	_place_player_start()
 	_place_enemy_spawns()
 	_setup_gates()
+	_restore_cleared_rooms.call_deferred()
 	_spawn_start_checkpoint()
 
 
@@ -685,11 +686,23 @@ func _build_progression() -> Array[String]:
 
 
 
+func _room_was_cleared(room_name: String) -> bool:
+	if Engine.is_editor_hint():
+		return false
+	var state := get_node_or_null("/root/GameState")
+	return state != null and bool(state.call("has_defeated_room", room_name))
+
+
 func _on_enemy_removed(enemy: Node, room_name: String) -> void:
+	if Engine.is_editor_hint():
+		return
 	if enemy == null or not enemy.has_method("was_defeated_by_duel") \
 			or not bool(enemy.call("was_defeated_by_duel")):
 		return
 	_defeated_enemies += 1
+	var state := get_node_or_null("/root/GameState")
+	if state != null and state.has_method("mark_room_defeated"):
+		state.call("mark_room_defeated", room_name)
 	if room_name == SPAWNER.BOSS_ROOM:
 		_boss_defeated = true
 	print("ROOM_CLEARED ", room_name)
@@ -700,6 +713,17 @@ func _on_enemy_removed(enemy: Node, room_name: String) -> void:
 			and _defeated_enemies % 2 == 0:
 		_spawn_checkpoint(room_name)
 
+func _restore_cleared_rooms() -> void:
+	if Engine.is_editor_hint():
+		return
+	var state := get_node_or_null("/root/GameState")
+	if state == null or not state.has_method("get_defeated_rooms"):
+		return
+	var defeated_rooms: Array = state.call("get_defeated_rooms")
+	for room_name in defeated_rooms:
+		if room_name == SPAWNER.BOSS_ROOM:
+			_boss_defeated = true
+		_open_gate_after_room(room_name)
 
 func _on_room_entered(room_name: String) -> void:
 	if room_name == SPAWNER.BOSS_ROOM and not _boss_defeated:
@@ -1505,6 +1529,8 @@ func _place_enemy_spawns() -> void:
 				# mimic_den: slot 6 is MIMIC; the dormant mimic was placed by
 				# _place_mimics above. Nothing more to do for this room.
 				continue
+			if _room_was_cleared(room_name):
+				continue
 		var cells := SPAWNER.plan(func(c: Vector2i) -> bool:
 				return _walkable(_grid, c), ROOMS[room_name], room_name,
 				blocked, start)
@@ -1561,6 +1587,8 @@ func _place_mimics(_spawns: Node2D) -> void:
 	var blocked := _blocked_cells()
 	var start := _room_centre(ROOM_HALL)
 	for room_name in SPAWNER.MIMIC_DENS:
+		if _room_was_cleared(room_name):
+			continue
 		var spec: Dictionary = SPAWNER.MIMIC_DENS[room_name]
 		var want: int = int(spec["count"])
 		var cells := SPAWNER.plan_mimic(walkable, ROOMS[room_name],
