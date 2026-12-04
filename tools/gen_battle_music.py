@@ -565,10 +565,29 @@ def build(key):
     elif key == "bat":
         echo_pass(buf, beat * 0.375, 0.35)
 
-    # Normalise. Linear gain only - no clipping, no drive.
+    # Normalise to loudness: gain toward the RMS target, capped so no single
+    # transient buys unlimited gain, then a soft knee keeps peaks under 1.0
+    # without flat-topping them.
+    rms = math.sqrt(sum(v * v for v in buf) / len(buf)) or 1e-9
     peak = max(1e-9, max(abs(v) for v in buf))
-    scale = 0.72 / peak
-    return [v * scale for v in buf]
+    gain = min(TARGET_RMS / rms, PEAK_CAP / peak)
+    return [soft_knee(v * gain) for v in buf]
+
+
+# Master stage targets. Loudness, not peaks: sparse mixes (drips, sparse
+# drones) keep a whisper-level RMS after peak-normalising, which is why the
+# first pass played near-inaudible in game.
+TARGET_RMS = 0.15   # ~ -16 dBFS, where game music usually sits
+PEAK_CAP = 3.0      # never let one transient buy more than this much gain
+KNEE = 0.78         # soft-clip ceiling for the final peaks
+
+
+def soft_knee(v: float) -> float:
+    """Transparent below the knee, smooth ceiling at ~1.0 above it."""
+    if abs(v) <= KNEE:
+        return v
+    sign = 1.0 if v > 0 else -1.0
+    return sign * (KNEE + (1.0 - KNEE) * math.tanh((abs(v) - KNEE) / (1.0 - KNEE)))
 
 
 def write(path, samples):
