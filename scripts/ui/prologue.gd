@@ -139,7 +139,8 @@ func _ready() -> void:
 	tw.set_parallel(true)
 	tw.tween_property(_letter_top, "modulate:a", 1.0, LETTERBOX_SECONDS)
 	tw.tween_property(_letter_bottom, "modulate:a", 1.0, LETTERBOX_SECONDS)
-	tw.tween_callback(func(): _show_beat(0))
+	# First panel arrives once the bars are in, not on top of them.
+	tw.tween_callback(func(): _show_beat(0)).set_delay(LETTERBOX_SECONDS)
 	_tween = tw
 
 
@@ -240,7 +241,9 @@ func _build_ui() -> void:
 func _make_art_layer() -> TextureRect:
 	var t := TextureRect.new()
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	# Painted panels, not pixel art: NEAREST shimmers (looks shaky) at the
+	# fractional 1.125x display scale, LINEAR pans smoothly.
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_SCALE
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -253,8 +256,12 @@ func _show_beat(idx: int) -> void:
 	if idx >= BEATS.size():
 		_finish()
 		return
+	_beat_index = idx
 
-	# The old panel's pan must not carry over to the next one.
+	# The previous beat's tweens must not carry over: a stale dissolve
+	# callback would restart the pan (or the text) on top of the new beat.
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
 	if _pan_tween != null and _pan_tween.is_valid():
 		_pan_tween.kill()
 		_pan_tween = null
@@ -297,8 +304,14 @@ func _show_beat(idx: int) -> void:
 	_body.text = ""
 	_body.modulate.a = 0.0
 
-	tw.tween_callback(func(): _show_chunk(0)).set_delay(CROSS_DISSOLVE_SECONDS + BEAT_HOLD_SECONDS)
+	tw.tween_callback(_show_first_chunk).set_delay(CROSS_DISSOLVE_SECONDS + BEAT_HOLD_SECONDS)
 	_tween = tw
+
+
+## Start the subtitle chain unless a fast reader already revealed the text.
+func _show_first_chunk() -> void:
+	if not _awaiting_input:
+		_show_chunk(0)
 
 
 ## Apply a texture (or the dark-gradient fallback) to an art layer.
@@ -390,23 +403,15 @@ func _show_chunk(ci: int) -> void:
 		# Later chunks brighten the whole block instead of re-fading it.
 		_body.modulate.a = 0.6
 		tw.tween_property(_body, "modulate:a", 1.0, CHUNK_FADE_SECONDS)
-	tw.tween_callback(func(): _schedule_next_chunk(ci + 1)).set_delay(CHUNK_FADE_SECONDS)
+	# The whole chunk chain lives in this one tween (fade -> gap -> next
+	# chunk), so killing it stops every pending reveal. No dangling timers.
+	tw.chain().tween_interval(CHUNK_GAP_SECONDS)
+	tw.chain().tween_callback(func(): _show_chunk(ci + 1))
 	_text_tween = tw
 
 
-func _schedule_next_chunk(ci: int) -> void:
-	var beat := BEATS[_beat_index] as Dictionary
-	var chunks := beat["chunks"] as Array
-	if ci >= chunks.size():
-		_awaiting_input = true
-		return
-	var tree := get_tree()
-	var timer := tree.create_timer(CHUNK_GAP_SECONDS)
-	timer.timeout.connect(func(): _show_chunk(ci))
-
-
 func _input(event: InputEvent) -> void:
-	if not _awaiting_input or _skipping:
+	if _skipping:
 		return
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
@@ -421,11 +426,33 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## Advance to the next beat (chunks reveal themselves; no per-chunk click).
+## A press while text is still revealing finishes the text instead of eating
+## the input; the next press advances the beat.
+func _reveal_all_chunks() -> void:
+	if _text_tween != null and _text_tween.is_valid():
+		_text_tween.kill()
+	_text_tween = null
+	var beat := BEATS[_beat_index] as Dictionary
+	var chunks := beat["chunks"] as Array
+	var text := ""
+	for i in chunks.size():
+		if i > 0:
+			text += "\n"
+		text += str(chunks[i])
+	_body.text = text
+	_body.position = Vector2(60.0, BODY_Y)
+	_heading.modulate.a = 1.0
+	_body.modulate.a = 1.0
+	_awaiting_input = true
+
+
+## Advance to the next beat (the text reveals itself; no per-chunk click).
 func _advance() -> void:
 	if _skipping:
 		return
-	_skipping = true
+	if not _awaiting_input:
+		_reveal_all_chunks()
+		return
 	_awaiting_input = false
 	if _text_tween != null and _text_tween.is_valid():
 		_text_tween.kill()
@@ -436,7 +463,7 @@ func _advance() -> void:
 
 ## ESC skips straight to the end (quick fade out, then emit finished).
 func _skip() -> void:
-	if _skipping or not _awaiting_input:
+	if _skipping:
 		return
 	_skipping = true
 	_awaiting_input = false
