@@ -543,8 +543,11 @@ func _fit_portrait(node: CanvasItem, img: Image, fw: float, fh: float, is_enemy:
 			body_w = float(used.size.x)
 	var portrait_scale: float
 	if is_enemy and _duel_box_w > 0:
-		# Fit the enemy inside the player's box: cap both dimensions.
-		portrait_scale = clampf(minf(PORTRAIT_H / body_h, _duel_box_w / body_w), 0.5, 12.0)
+		# Enemies keep the player's height so the two duelists read at one size;
+		# only a truly oversized sprite is pulled in, and it may still be wider
+		# than the player's body.
+		portrait_scale = clampf(minf(PORTRAIT_H / body_h,
+				_duel_box_w * 2.0 / body_w), 0.5, 12.0)
 	else:
 		# Player: sets the shared box, keeps the existing look exactly.
 		portrait_scale = clampf(PORTRAIT_H / body_h, 0.5, 12.0)
@@ -831,27 +834,30 @@ func _load_beatmap(path: String, species: String) -> Array[Dictionary]:
 	return result
 
 
-## Expert charts double the density of the song's own grid: a note is added on
-## every empty half beat. The beat is taken from the source rows first, so the
-## added notes land on the music instead of a fabricated tempo. Gaps longer than
-## four beats stay rests, and the half beat never drops below a hittable window.
+## Expert charts double the density of each song's own grid. Charts written as a
+## flat pulse (one note per beat) get a note on every half beat; charts that
+## already carry subdivisions (the boss) get their structural holes filled
+## instead, so expert never outruns the music's own finest grid.
 func _difficulty_rows(rows: Array[Dictionary]) -> Array[Dictionary]:
-	if int(Settings.difficulty) < 1 or rows.size() < 2:
+	if int(Settings.difficulty) < 1 or rows.size() < 3:
 		return rows
-	var half := maxf(_beat_sec * 0.5, GOOD_WINDOW + 0.02)
+	var min_gap := INF
+	for i in range(1, rows.size()):
+		min_gap = minf(min_gap, float(rows[i]["time"]) - float(rows[i - 1]["time"]))
+	var flat := min_gap > _beat_sec * 0.75
+	var half := _beat_sec * 0.5
+	if flat and half < 0.19:
+		return rows
+	var threshold := half if flat else _beat_sec * 1.5
 	var filled: Array[Dictionary] = []
 	for i in rows.size():
 		var time := float(rows[i]["time"])
 		filled.append({"time": time})
 		if i + 1 >= rows.size():
 			break
-		var gap := float(rows[i + 1]["time"]) - time
-		if gap > _beat_sec * 4.0:
-			continue
-		var fill := time + half
-		while fill < float(rows[i + 1]["time"]) - 0.02:
-			filled.append({"time": fill})
-			fill += half
+		var next := float(rows[i + 1]["time"])
+		if next - time >= threshold:
+			filled.append({"time": (time + next) * 0.5})
 	return filled
 
 
@@ -1345,6 +1351,10 @@ func _try_hit(lane: int, key: int = 0) -> void:
 	for i in _pattern.size():
 		if _judged[i] or int(_pattern[i]["lane"]) != lane:
 			continue
+		# Starting a second hold while one is running would orphan the first,
+		# which then vanishes without ever being completed. One at a time.
+		if _hold_note >= 0 and _pattern[i].has("hold_seconds"):
+			continue
 		var dt := absf(hit_time - _note_time(i))
 		if dt <= win and dt < best_dt:
 			best = i
@@ -1450,6 +1460,7 @@ func _break_hold() -> void:
 
 func _tick_missed_notes() -> void:
 	var hit_time := _chart_time + INPUT_OFFSET
+	var missed := false
 	for i in _pattern.size():
 		if _judged[i] or i == _hold_note \
 				or hit_time <= _note_time(i) + GOOD_WINDOW:
@@ -1467,6 +1478,10 @@ func _tick_missed_notes() -> void:
 		else:
 			_burst(i, Color(1.0, 0.35, 0.35))
 		_play_sfx(SFX_MISS, MISS_SFX_VOLUME_DB)
+		missed = true
+	# One penalty per frame however many notes expire together, so a frame hitch
+	# (or a dense expert run) cannot wipe five half-hearts at once.
+	if missed:
 		_take_player_hit()
 		_refresh_combo()
 
