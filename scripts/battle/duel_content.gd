@@ -16,7 +16,7 @@ const SONG_BY_SPECIES := {
 }
 
 const BEATMAP_BY_SPECIES := {
-	"SLIME": "res://beatmaps/Slime-beats.csv",
+	"SLIME": "res://audio/CSV/Slime-beats.csv",
 	"RAT": "res://audio/CSV/Rat-beats.csv",
 	"BAT": "res://audio/CSV/Bat-beats.csv",
 	"FLYING_EYE": "res://audio/CSV/Flying Eye-beats.csv",
