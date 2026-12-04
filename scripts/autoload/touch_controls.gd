@@ -1,8 +1,9 @@
 extends Node
-## On-screen controls for touch devices: a floating stick on the left half of the
-## screen drives movement, and three small buttons sit around it - the action
-## button bottom-right (strike + interact on one key, like E on the keyboard),
-## a chest on the middle-left for the inventory, and a pause button top-left.
+## On-screen controls for touch devices: a floating stick on the left half of
+## the screen drives movement, and three small buttons sit around it - the
+## action button bottom-right (strike + interact on one key, like E on the
+## keyboard), a chest on the middle-left that opens the map, and a pause
+## button top-right.
 ##
 ## Raw InputEventScreenTouch/Drag are read here instead of using GUI controls so
 ## several fingers work at once (walking while attacking). Everything is drawn
@@ -21,13 +22,20 @@ const CHEST_RADIUS := 36.0
 const SETTINGS_RADIUS := 26.0
 const EDGE := 46.0
 
+# Border colours borrowed from the battle HUD so the plates read as one UI.
+const RED := Color(0.83, 0.14, 0.20, 0.9)
+const TEAL := Color(0.31, 0.92, 0.82, 0.8)
+const GOLD := Color(0.94, 0.71, 0.16, 0.85)
+const GREY := Color(0.56, 0.64, 0.72, 0.7)
+
 var _canvas: Control
 var _on := false
 var _stick_touch := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vector := Vector2.ZERO
-var _touches := {}  # touch index -> "action" | "chest" | "map" | "settings"
+var _touches := {}  # touch index -> "action" | "chest" | "settings"
 var _pressed := {}  # action name -> true while a touch holds it
+var _boxes := {}  # edge colour -> cached StyleBoxFlat
 
 
 func _ready() -> void:
@@ -100,8 +108,29 @@ func _settings_center() -> Vector2:
 	return Vector2(_canvas.size.x - EDGE - SETTINGS_RADIUS, EDGE + SETTINGS_RADIUS)
 
 
+func _centred(centre: Vector2, size: float) -> Rect2:
+	return Rect2(centre - Vector2(size, size) * 0.5, Vector2(size, size))
+
+
+func _action_rect() -> Rect2:
+	return _centred(_action_center(), ACTION_RADIUS * 2.0)
+
+
+func _chest_rect() -> Rect2:
+	return _centred(_chest_center(), CHEST_RADIUS * 2.0)
+
+
+func _settings_rect() -> Rect2:
+	return _centred(_settings_center(), SETTINGS_RADIUS * 2.0)
+
+
+## Fingers are fatter than plates, so every button is hit with extra padding.
+func _hit(rect: Rect2, pos: Vector2, pad := 16.0) -> bool:
+	return rect.grow(pad).has_point(pos)
+
+
 func _touch_down(index: int, pos: Vector2) -> void:
-	if pos.distance_to(_settings_center()) <= SETTINGS_RADIUS + 16.0:
+	if _hit(_settings_rect(), pos):
 		_touches[index] = "settings"
 		var pause := get_node_or_null("/root/PauseMenu")
 		if pause != null:
@@ -110,7 +139,7 @@ func _touch_down(index: int, pos: Vector2) -> void:
 			else:
 				pause.call("open")
 		return
-	if pos.distance_to(_chest_center()) <= CHEST_RADIUS + 14.0:
+	if _hit(_chest_rect(), pos, 14.0):
 		_touches[index] = "chest"
 		# Chest button opens the map (same interface the M button used on
 		# mobile). Reuses the existing SaveManager.toggle_map() so the chest
@@ -119,7 +148,7 @@ func _touch_down(index: int, pos: Vector2) -> void:
 		if save != null:
 			save.call("toggle_map")
 		return
-	if pos.distance_to(_action_center()) <= ACTION_RADIUS + 16.0:
+	if _hit(_action_rect(), pos):
 		_touches[index] = "action"
 		# One button does what E and the strike key do on a keyboard.
 		_hold_action("attack")
@@ -203,35 +232,63 @@ func _release_all() -> void:
 
 
 func _draw_controls() -> void:
-	var base := _stick_home() if _stick_touch < 0 else _stick_origin
-	var alpha := 0.20 if _stick_touch < 0 else 0.42
-	_canvas.draw_circle(base, STICK_RADIUS, Color(0.04, 0.06, 0.12, 0.32))
-	_canvas.draw_arc(base, STICK_RADIUS, 0.0, TAU, 48,
-			Color(0.78, 0.92, 1.0, alpha + 0.16), 2.0, true)
-	_canvas.draw_circle(base + _stick_vector * STICK_RADIUS, STICK_KNOB,
-			Color(0.78, 0.92, 1.0, alpha))
-	_ring_button(_action_center(), ACTION_RADIUS,
-			Color(0.62, 0.12, 0.16, 0.42), "E")
-	_ring_button(_settings_center(), SETTINGS_RADIUS,
-			Color(0.1, 0.12, 0.2, 0.42), "II")
-	_chest_button()
+	_stick_art()
+	_button(_action_rect(), RED, "E", 40)
+	_button(_chest_rect(), GOLD, "", 24)
+	_chest_icon()
+	_button(_settings_rect(), GREY, "II", 20)
 
 
-func _chest_button() -> void:
+## One pixel plate, the same flat panel the HUD uses: 2px border, no rounding,
+## so the touch controls sit in the same art style as the rest of the UI.
+func _plate(rect: Rect2, edge: Color, fill_alpha: float) -> void:
+	var box: StyleBoxFlat = _boxes.get(edge)
+	if box == null:
+		box = StyleBoxFlat.new()
+		box.border_color = edge
+		box.set_border_width_all(2)
+		box.anti_aliasing = false
+		_boxes[edge] = box
+	box.bg_color = Color(0.075, 0.102, 0.173, fill_alpha)
+	_canvas.draw_style_box(box, rect)
+
+
+func _button(rect: Rect2, edge: Color, text: String, px: int) -> void:
+	_plate(rect, edge, 0.72)
+	if text == "":
+		return
+	var size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+	var pos := rect.position + (rect.size - size) * 0.5
+	pos.y += size.y * 0.72
+	_canvas.draw_string(FONT, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px,
+			Color(0.95, 0.97, 1.0, 0.95))
+
+
+func _chest_icon() -> void:
 	var centre := _chest_center()
-	_canvas.draw_circle(centre, CHEST_RADIUS, Color(0.2, 0.15, 0.07, 0.5))
-	_canvas.draw_arc(centre, CHEST_RADIUS, 0.0, TAU, 40,
-			Color(0.95, 0.84, 0.55, 0.45), 2.0, true)
 	var h := CHEST_RADIUS * 1.15
 	var w := h * float(CHEST_ICON.get_width()) / maxf(float(CHEST_ICON.get_height()), 1.0)
 	_canvas.draw_texture_rect(CHEST_ICON,
 			Rect2(centre - Vector2(w, h) * 0.5, Vector2(w, h)), false)
 
 
-func _ring_button(centre: Vector2, radius: float, fill: Color, text: String) -> void:
-	_canvas.draw_circle(centre, radius, fill)
-	_canvas.draw_arc(centre, radius, 0.0, TAU, 40, Color(0.9, 0.95, 1.0, 0.35),
-			2.0, true)
-	var size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
-	_canvas.draw_string(FONT, centre - size * 0.5 + Vector2(0.0, size.y * 0.72),
-			text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0.95, 0.97, 1.0, 0.9))
+## A floating stick in blocky pixel shapes: while idle only a small cross hint
+## sits in the corner, and the full base + knob plates appear under the thumb.
+func _stick_art() -> void:
+	if _stick_touch >= 0:
+		var base := _stick_origin
+		_plate(Rect2(base - Vector2(STICK_RADIUS, STICK_RADIUS),
+				Vector2(STICK_RADIUS, STICK_RADIUS) * 2.0), GREY, 0.14)
+		var knob := base + _stick_vector * STICK_RADIUS
+		_plate(Rect2(knob - Vector2(28.0, 28.0), Vector2(56.0, 56.0)), TEAL, 0.6)
+		return
+	# A quiet hint so the zone is discoverable: compact plate with a cross.
+	var home := _stick_home()
+	var s := 92.0
+	_plate(Rect2(home - Vector2(s, s) * 0.5, Vector2(s, s)), GREY, 0.16)
+	var arm := 7.0
+	var reach := 26.0
+	_canvas.draw_rect(Rect2(home - Vector2(reach, arm), Vector2(reach * 2.0, arm * 2.0)),
+			Color(TEAL, 0.45))
+	_canvas.draw_rect(Rect2(home - Vector2(arm, reach), Vector2(arm * 2.0, reach * 2.0)),
+			Color(TEAL, 0.45))
