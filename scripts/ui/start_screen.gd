@@ -253,7 +253,7 @@ func _build_controls(root: Control) -> void:
 		["K", "strike"],
 		["E", "use, bench, doors"],
 		["TAB", "map    (Q / E turn the page)"],
-		["F G H J", "duel rails"],
+		["F G J K", "duel rails"],
 		["ESC", "back"],
 	]
 	var y := 122.0

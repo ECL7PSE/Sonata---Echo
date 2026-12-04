@@ -385,8 +385,8 @@ func _build_highway() -> void:
 
 	# judgement keys, one under each lane. The fourth rail has no exported
 	# keycap, so its letter is drawn with the game's own pixel font.
-	var keys := ["keycap_f.png", "keycap_g.png", "keycap_h.png", ""]
-	var letters := ["F", "G", "H", "J"]
+	var keys := ["keycap_f.png", "keycap_g.png", "", ""]
+	var letters := ["F", "G", "J", "K"]
 	for i in LANES:
 		var cap := Control.new()
 		cap.position = Vector2(LANE_CENTER[i] - 31.0, JUDGE_Y + 8.0)
@@ -1241,7 +1241,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _active or not _song_started:
 		return
-	# F/G/H/J remain live throughout the song, including while another lane is
+	# F/G/J/K remain live throughout the song, including while another lane is
 	# being held.
 	if event is InputEventKey and not event.echo:
 		var lane := -1
@@ -1250,9 +1250,9 @@ func _input(event: InputEvent) -> void:
 				lane = ATTACK
 			KEY_G:
 				lane = IDLE
-			KEY_H:
-				lane = FEINT
 			KEY_J:
+				lane = FEINT
+			KEY_K:
 				lane = HEAVY
 		if lane >= 0 and event.pressed:
 			get_viewport().set_input_as_handled()
