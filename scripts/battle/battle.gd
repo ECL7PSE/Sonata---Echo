@@ -151,6 +151,13 @@ var _previous_sfx_bus_volume_db := 0.0
 var _phase := 1
 ## Set once phase 2 has begun so the transformation can never run a second time.
 var _phase_2_started := false
+## Horizontal offset applied to the rhythm board on mobile so the board is
+## centered on the actual viewport instead of the 1152px desktop design width.
+## Zero on desktop (PC layout untouched), non-zero on mobile.
+var _track_offset_x := 0.0
+## Dynamically computed lane centers (desktop: LANE_CENTER; mobile: shifted by
+## _track_offset_x so the whole board stays centered).
+var _lane_centers: Array[float] = []
 
 
 func _ready() -> void:
@@ -285,7 +292,7 @@ func _make_beat_markers() -> void:
 		var marker := ColorRect.new()
 		marker.color = Color(ROW_COLORS[i], 0.85)
 		marker.position = Vector2(
-				576.0 - total * 0.5 + float(i) * (marker_w + marker_gap), 17.0)
+				576.0 + _track_offset_x - total * 0.5 + float(i) * (marker_w + marker_gap), 17.0)
 		marker.size = Vector2(marker_w, 10.0)
 		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		marker.pivot_offset = marker.size * 0.5
@@ -330,6 +337,21 @@ func _build() -> void:
 	_root.visible = false
 	add_child(_root)
 
+	# Center the rhythm board on the actual viewport (mobile) instead of the
+	# 1152px desktop design width. Desktop keeps TRACK_X / LANE_CENTER as-is.
+	if OS.has_feature("mobile"):
+		var vp := get_viewport().get_visible_rect().size
+		# Board spans TRACK_X - 10 to TRACK_X + TRACK_W + 10 = width TRACK_W + 20.
+		# Center it: board_left = vp.x / 2 - (TRACK_W + 20) / 2
+		# board_left = TRACK_X - 10 + offset, so offset = vp.x/2 - (TRACK_W+20)/2 - TRACK_X + 10
+		_track_offset_x = vp.x * 0.5 - (TRACK_W + 20.0) * 0.5 - TRACK_X + 10.0
+	else:
+		_track_offset_x = 0.0
+	# Build the dynamic lane centers from TRACK_X + offset.
+	_lane_centers = []
+	for i in LANES:
+		_lane_centers.append(TRACK_X + _track_offset_x + LANE_W * (i + 0.5))
+
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.01, 0.04, 0.72)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -350,14 +372,14 @@ func _build_highway() -> void:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(0)
 	frame.add_theme_stylebox_override("panel", style)
-	frame.position = Vector2(TRACK_X - 10, TRACK_TOP - 10)
+	frame.position = Vector2(TRACK_X + _track_offset_x - 10, TRACK_TOP - 10)
 	frame.size = Vector2(TRACK_W + 20, JUDGE_Y + 94 - (TRACK_TOP - 10))
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(frame)
 
 	var lane_h := JUDGE_Y - TRACK_TOP
 	for i in LANES:
-		var lane_x := TRACK_X + i * LANE_W
+		var lane_x := TRACK_X + _track_offset_x + i * LANE_W
 		var glow := ColorRect.new()
 		glow.color = Color(ROW_COLORS[i], 0.0)
 		glow.position = Vector2(lane_x, TRACK_TOP)
@@ -385,27 +407,27 @@ func _build_highway() -> void:
 		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		c.stretch_mode = TextureRect.STRETCH_SCALE
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.position = Vector2(576.0 - cw * 0.5, TRACK_TOP - ch * 0.5 - 22.0)
+		c.position = Vector2(576.0 + _track_offset_x - cw * 0.5, TRACK_TOP - ch * 0.5 - 22.0)
 		c.size = Vector2(cw, ch)
 		_root.add_child(c)
 
 	_hit_glow = ColorRect.new()
 	_hit_glow.color = Color(TEAL, 0.13)
-	_hit_glow.position = Vector2(TRACK_X, JUDGE_Y - 10)
+	_hit_glow.position = Vector2(TRACK_X + _track_offset_x, JUDGE_Y - 10)
 	_hit_glow.size = Vector2(TRACK_W, 20)
 	_hit_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hit_glow)
 
 	_hit_line = ColorRect.new()
 	_hit_line.color = TEAL
-	_hit_line.position = Vector2(TRACK_X, JUDGE_Y - 1)
+	_hit_line.position = Vector2(TRACK_X + _track_offset_x, JUDGE_Y - 1)
 	_hit_line.size = Vector2(TRACK_W, 2)
 	_hit_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hit_line)
 
 	_countdown_label = _label("", 22, Color.WHITE)
 	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_countdown_label.position = Vector2(TRACK_X, (TRACK_TOP + JUDGE_Y) * 0.5 - 17.0)
+	_countdown_label.position = Vector2(TRACK_X + _track_offset_x, (TRACK_TOP + JUDGE_Y) * 0.5 - 17.0)
 	_countdown_label.size = Vector2(TRACK_W, 34.0)
 	_countdown_label.z_index = 20
 	_countdown_label.visible = false
@@ -419,7 +441,7 @@ func _build_highway() -> void:
 	var letters := ["F", "G", "J", "K"]
 	for i in LANES:
 		var cap := Control.new()
-		cap.position = Vector2(LANE_CENTER[i] - 31.0, JUDGE_Y + 8.0)
+		cap.position = Vector2(_lane_centers[i] - 31.0, JUDGE_Y + 8.0)
 		cap.size = Vector2(62.0, 50.0)
 		cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cap.z_index = 5
@@ -474,8 +496,8 @@ func _build_hud() -> void:
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Centred under the rail: the old right-hand box clipped the score at the
 	# screen edge and left a stray letter beside the enemy.
-	_combo_label.offset_left = TRACK_X
-	_combo_label.offset_right = TRACK_X + TRACK_W
+	_combo_label.offset_left = TRACK_X + _track_offset_x
+	_combo_label.offset_right = TRACK_X + _track_offset_x + TRACK_W
 	_combo_label.offset_top = 568
 	_combo_label.offset_bottom = 608
 	_combo_label.visible = false
@@ -1289,11 +1311,11 @@ func _update_notes() -> void:
 			n.visible = false
 			continue
 		if _is_held(i):
-			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, JUDGE_Y - NOTE_SIZE * 0.5)
+			n.position = Vector2(_lane_centers[t] - NOTE_SIZE * 0.5, JUDGE_Y - NOTE_SIZE * 0.5)
 			n.visible = true
 		else:
 			var y := JUDGE_Y - (_note_time(i) - visual_time) * _speed
-			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, y - NOTE_SIZE * 0.5)
+			n.position = Vector2(_lane_centers[t] - NOTE_SIZE * 0.5, y - NOTE_SIZE * 0.5)
 			n.visible = y > TRACK_TOP - 8.0 and y < JUDGE_Y + NOTE_SIZE \
 					and (not _judged[i] or broken)
 		_layout_hold(i, n)
@@ -1345,7 +1367,7 @@ func _update_black_notes() -> void:
 			continue
 		var lane: int = int(_black_pattern[i]["lane"])
 		var y := JUDGE_Y - (float(_black_pattern[i]["time"]) - visual_time) * _speed
-		note.position = Vector2(LANE_CENTER[lane] - note.size.x * 0.5,
+		note.position = Vector2(_lane_centers[lane] - note.size.x * 0.5,
 				y - note.size.y * 0.5)
 		note.visible = y > TRACK_TOP - note.size.y and y < JUDGE_Y + note.size.y
 
@@ -1425,9 +1447,9 @@ func _touch_duel(index: int, pos: Vector2, pressed: bool) -> void:
 func _lane_at(pos: Vector2) -> int:
 	if pos.y < TRACK_TOP - 60.0 or pos.y > JUDGE_Y + 130.0:
 		return -1
-	if pos.x < TRACK_X or pos.x >= TRACK_X + TRACK_W:
+	if pos.x < TRACK_X + _track_offset_x or pos.x >= TRACK_X + _track_offset_x + TRACK_W:
 		return -1
-	return clampi(int((pos.x - TRACK_X) / LANE_W), 0, LANES - 1)
+	return clampi(int((pos.x - TRACK_X - _track_offset_x) / LANE_W), 0, LANES - 1)
 
 
 ## Either input source counts: a keyboard key still down, or a finger on the

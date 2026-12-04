@@ -18,7 +18,6 @@ const STICK_KNOB := 32.0
 const STICK_DEADZONE := 0.22
 const ACTION_RADIUS := 66.0
 const CHEST_RADIUS := 36.0
-const MAP_RADIUS := 30.0
 const SETTINGS_RADIUS := 26.0
 const EDGE := 46.0
 
@@ -95,14 +94,10 @@ func _chest_center() -> Vector2:
 	return Vector2(EDGE + CHEST_RADIUS, _canvas.size.y * 0.5)
 
 
-func _map_center() -> Vector2:
-	# Under the chest, still on the left edge and clear of the stick zone.
-	return Vector2(EDGE + MAP_RADIUS, _canvas.size.y * 0.5 + 96.0)
-
-
 func _settings_center() -> Vector2:
-	# Below the heart row, which owns the very top-left corner.
-	return Vector2(EDGE + SETTINGS_RADIUS, EDGE + SETTINGS_RADIUS + 34.0)
+	# Upper-right corner, opposite the player's health bar (top-left).
+	# Uses canvas size so it stays correct on any mobile viewport/aspect ratio.
+	return Vector2(_canvas.size.x - EDGE - SETTINGS_RADIUS, EDGE + SETTINGS_RADIUS)
 
 
 func _touch_down(index: int, pos: Vector2) -> void:
@@ -117,13 +112,9 @@ func _touch_down(index: int, pos: Vector2) -> void:
 		return
 	if pos.distance_to(_chest_center()) <= CHEST_RADIUS + 14.0:
 		_touches[index] = "chest"
-		var scene := get_tree().current_scene
-		var items := scene.get_node_or_null("InventoryUI") if scene != null else null
-		if items != null:
-			items.call("toggle")
-		return
-	if pos.distance_to(_map_center()) <= MAP_RADIUS + 14.0:
-		_touches[index] = "map"
+		# Chest button opens the map (same interface the M button used on
+		# mobile). Reuses the existing SaveManager.toggle_map() so the chest
+		# and map share one code path.
 		var save := get_node_or_null("/root/SaveManager")
 		if save != null:
 			save.call("toggle_map")
@@ -224,8 +215,6 @@ func _draw_controls() -> void:
 	_ring_button(_settings_center(), SETTINGS_RADIUS,
 			Color(0.1, 0.12, 0.2, 0.42), "II")
 	_chest_button()
-	_ring_button(_map_center(), MAP_RADIUS,
-			Color(0.08, 0.14, 0.22, 0.5), "M")
 
 
 func _chest_button() -> void:
