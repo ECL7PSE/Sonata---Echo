@@ -141,3 +141,139 @@ func _pop() -> void:
 
 func _unused() -> void:
 	pass
+
+
+# ---------------------------------------------------------------- inventory
+## The panel the chest button opens. Nothing in the game fills an item slot yet,
+## so it reports what does exist: coins and the echoes bought at the bench.
+
+const PANEL_SIZE := Vector2(460.0, 340.0)
+const PIXEL_FONT := preload("res://Assets/UI/pixel_ui/font/pixel_ui_font.fnt")
+
+var _panel: Panel
+var _body: Label
+var _open := false
+
+
+func is_open() -> bool:
+	return _open
+
+
+func toggle() -> void:
+	if _open:
+		close()
+	else:
+		open()
+
+
+func open() -> void:
+	if _panel == null:
+		_build_panel()
+	_refresh_panel()
+	_panel.visible = true
+	_open = true
+	# The world stops behind the panel, exactly like the pause menu, so the
+	# player cannot be walked around while reading it.
+	get_tree().paused = true
+
+
+func close() -> void:
+	if _panel != null:
+		_panel.visible = false
+	if not _open:
+		return
+	_open = false
+	get_tree().paused = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _open:
+		close()
+
+
+func _build_panel() -> void:
+	_panel = Panel.new()
+	_panel.name = "ItemsPanel"
+	_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	_panel.size = PANEL_SIZE
+	_panel.position = (get_viewport().get_visible_rect().size - PANEL_SIZE) * 0.5
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#131a2c")
+	box.border_color = Color("#4fead1")
+	box.set_border_width_all(2)
+	_panel.add_theme_stylebox_override("panel", box)
+	add_child(_panel)
+
+	var title := Label.new()
+	title.text = "INVENTORY"
+	title.add_theme_font_override("font", PIXEL_FONT)
+	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_color_override("font_color", Color("#f2eef7"))
+	title.position = Vector2(28.0, 22.0)
+	_panel.add_child(title)
+
+	var x := Button.new()
+	x.text = "X"
+	x.add_theme_font_override("font", PIXEL_FONT)
+	x.add_theme_font_size_override("font_size", 20)
+	x.position = PANEL_SIZE - Vector2(60.0, 48.0)
+	x.size = Vector2(44.0, 40.0)
+	x.pressed.connect(close)
+	_panel.add_child(x)
+
+	_body = Label.new()
+	_body.add_theme_font_override("font", PIXEL_FONT)
+	_body.add_theme_font_size_override("font_size", 16)
+	_body.add_theme_color_override("font_color", Color("#cfd8dc"))
+	_body.position = Vector2(28.0, 74.0)
+	_body.size = PANEL_SIZE - Vector2(56.0, 96.0)
+	_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_panel.add_child(_body)
+
+
+func _refresh_panel() -> void:
+	var tree := get_tree()
+	var state := tree.root.get_node_or_null("GameState") if tree != null else null
+	var coins := 0
+	var worn: Array = []
+	var owned: Array = []
+	var echo_names := {}
+	if state != null:
+		coins = int(state.coins)
+		worn = state.echoes_equipped
+		owned = state.echoes_owned
+		var map: Dictionary = state.get_script().get_script_constant_map()
+		echo_names = map.get("ECHOES", {})
+	var lines: Array[String] = []
+	lines.append("COINS   %d" % coins)
+	lines.append("")
+	lines.append("WORTH WEARING")
+	if worn.is_empty():
+		lines.append("  nothing yet")
+	else:
+		for id in worn:
+			lines.append("  " + _echo_line(str(id), echo_names, state))
+	lines.append("")
+	lines.append("BOUGHT")
+	var spare: Array = []
+	for id in owned:
+		if not worn.has(id):
+			spare.append(id)
+	if spare.is_empty():
+		lines.append("  nothing spare")
+	else:
+		for id in spare:
+			lines.append("  " + _echo_line(str(id), echo_names, state))
+	lines.append("")
+	lines.append("ITEM SLOTS   nothing found yet")
+	_body.text = "\n".join(lines)
+
+
+func _echo_line(id: String, echo_names: Dictionary, state: Node) -> String:
+	var info: Dictionary = echo_names.get(id, {})
+	var label := str(info.get("name", id.to_upper()))
+	var level := 0
+	if state != null:
+		level = int(state.call("echo_level", id))
+	return "%s   lv %d" % [label, level]

@@ -1,21 +1,24 @@
 extends Node
-## On-screen controls for touch devices: a floating stick on the left half of
-## the screen drives the movement actions, and two round buttons on the right
-## fire attack and interact, with a small pause button top-right.
+## On-screen controls for touch devices: a floating stick on the left half of the
+## screen drives movement, and three small buttons sit around it - the action
+## button bottom-right (strike + interact on one key, like E on the keyboard),
+## a chest on the middle-left for the inventory, and a pause button top-left.
 ##
 ## Raw InputEventScreenTouch/Drag are read here instead of using GUI controls so
 ## several fingers work at once (walking while attacking). Everything is drawn
-## in the 1152x648 design space, under the Battle (1) and PauseMenu (30) layers,
-## and stays hidden on keyboard builds.
+## in the 1152x648 design space, under the PauseMenu (30) layer, stays hidden on
+## keyboard builds, and disappears completely during a duel - the duel owns the
+## whole screen and taps its own lanes.
 
 const FONT := preload("res://Assets/UI/pixel_ui/font/pixel_ui_font.fnt")
+const CHEST_ICON := preload("res://Assets/UI/pixel_ui/icons/chest.png")
 
 const STICK_RADIUS := 84.0
 const STICK_KNOB := 32.0
 const STICK_DEADZONE := 0.22
-const ATTACK_RADIUS := 62.0
-const USE_RADIUS := 46.0
-const PAUSE_RADIUS := 26.0
+const ACTION_RADIUS := 66.0
+const CHEST_RADIUS := 36.0
+const SETTINGS_RADIUS := 26.0
 const EDGE := 46.0
 
 var _canvas: Control
@@ -23,7 +26,7 @@ var _on := false
 var _stick_touch := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vector := Vector2.ZERO
-var _touches := {}  # touch index -> "attack" | "use" | "pause"
+var _touches := {}  # touch index -> "action" | "chest" | "settings"
 var _pressed := {}  # action name -> true while a touch holds it
 
 
@@ -43,9 +46,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	# A duel or the pause menu takes the screen; drop every held action so the
-	# player does not keep walking into a wall behind the overlay.
-	if not _visible_now():
+	# A duel or an open menu takes the screen: hide everything and drop every
+	# held action so the player does not keep walking into a wall behind it.
+	var shown := _visible_now()
+	_canvas.visible = shown
+	if not shown:
 		_release_all()
 		return
 	_canvas.queue_redraw()
@@ -81,21 +86,22 @@ func _stick_home() -> Vector2:
 	return Vector2(EDGE + STICK_RADIUS, _canvas.size.y - EDGE - STICK_RADIUS)
 
 
-func _attack_center() -> Vector2:
-	return Vector2(_canvas.size.x - 118.0, _canvas.size.y - 112.0)
+func _action_center() -> Vector2:
+	return Vector2(_canvas.size.x - 120.0, _canvas.size.y - 116.0)
 
 
-func _use_center() -> Vector2:
-	return Vector2(_canvas.size.x - 216.0, _canvas.size.y - 186.0)
+func _chest_center() -> Vector2:
+	return Vector2(EDGE + CHEST_RADIUS, _canvas.size.y * 0.5)
 
 
-func _pause_center() -> Vector2:
-	return Vector2(_canvas.size.x - 44.0, 44.0)
+func _settings_center() -> Vector2:
+	# Below the heart row, which owns the very top-left corner.
+	return Vector2(EDGE + SETTINGS_RADIUS, EDGE + SETTINGS_RADIUS + 34.0)
 
 
 func _touch_down(index: int, pos: Vector2) -> void:
-	if pos.distance_to(_pause_center()) <= PAUSE_RADIUS + 14.0:
-		_touches[index] = "pause"
+	if pos.distance_to(_settings_center()) <= SETTINGS_RADIUS + 16.0:
+		_touches[index] = "settings"
 		var pause := get_node_or_null("/root/PauseMenu")
 		if pause != null:
 			if bool(pause.call("is_open")):
@@ -103,12 +109,17 @@ func _touch_down(index: int, pos: Vector2) -> void:
 			else:
 				pause.call("open")
 		return
-	if pos.distance_to(_attack_center()) <= ATTACK_RADIUS + 16.0:
-		_touches[index] = "attack"
-		_hold_action("attack")
+	if pos.distance_to(_chest_center()) <= CHEST_RADIUS + 14.0:
+		_touches[index] = "chest"
+		var scene := get_tree().current_scene
+		var items := scene.get_node_or_null("InventoryUI") if scene != null else null
+		if items != null:
+			items.call("toggle")
 		return
-	if pos.distance_to(_use_center()) <= USE_RADIUS + 14.0:
-		_touches[index] = "use"
+	if pos.distance_to(_action_center()) <= ACTION_RADIUS + 16.0:
+		_touches[index] = "action"
+		# One button does what E and the strike key do on a keyboard.
+		_hold_action("attack")
 		_hold_action("interact")
 		return
 	# Anywhere on the left half below the HUD becomes the stick, so the thumb
@@ -129,9 +140,8 @@ func _touch_up(index: int) -> void:
 		return
 	var kind: String = _touches.get(index, "")
 	_touches.erase(index)
-	if kind == "attack":
+	if kind == "action":
 		_release_action("attack")
-	elif kind == "use":
 		_release_action("interact")
 
 
@@ -165,6 +175,12 @@ func _hold_action(action: String) -> void:
 		return
 	_pressed[action] = true
 	Input.action_press(action)
+	# Benches, merchants and doors read event.is_action_pressed("interact"),
+	# which a bare action_press never delivers - it only moves the action state.
+	var ev := InputEventAction.new()
+	ev.action = action
+	ev.pressed = true
+	Input.parse_input_event(ev)
 
 
 func _release_action(action: String) -> void:
@@ -184,8 +200,6 @@ func _release_all() -> void:
 
 
 func _draw_controls() -> void:
-	if not _visible_now():
-		return
 	var base := _stick_home() if _stick_touch < 0 else _stick_origin
 	var alpha := 0.20 if _stick_touch < 0 else 0.42
 	_canvas.draw_circle(base, STICK_RADIUS, Color(0.04, 0.06, 0.12, 0.32))
@@ -193,15 +207,28 @@ func _draw_controls() -> void:
 			Color(0.78, 0.92, 1.0, alpha + 0.16), 2.0, true)
 	_canvas.draw_circle(base + _stick_vector * STICK_RADIUS, STICK_KNOB,
 			Color(0.78, 0.92, 1.0, alpha))
-	_ring_button(_attack_center(), ATTACK_RADIUS, Color(0.62, 0.12, 0.16, 0.42), "ATK")
-	_ring_button(_use_center(), USE_RADIUS, Color(0.12, 0.34, 0.34, 0.42), "USE")
-	_ring_button(_pause_center(), PAUSE_RADIUS, Color(0.1, 0.12, 0.2, 0.42), "II")
+	_ring_button(_action_center(), ACTION_RADIUS,
+			Color(0.62, 0.12, 0.16, 0.42), "E")
+	_ring_button(_settings_center(), SETTINGS_RADIUS,
+			Color(0.1, 0.12, 0.2, 0.42), "II")
+	_chest_button()
+
+
+func _chest_button() -> void:
+	var centre := _chest_center()
+	_canvas.draw_circle(centre, CHEST_RADIUS, Color(0.2, 0.15, 0.07, 0.5))
+	_canvas.draw_arc(centre, CHEST_RADIUS, 0.0, TAU, 40,
+			Color(0.95, 0.84, 0.55, 0.45), 2.0, true)
+	var h := CHEST_RADIUS * 1.15
+	var w := h * float(CHEST_ICON.get_width()) / maxf(float(CHEST_ICON.get_height()), 1.0)
+	_canvas.draw_texture_rect(CHEST_ICON,
+			Rect2(centre - Vector2(w, h) * 0.5, Vector2(w, h)), false)
 
 
 func _ring_button(centre: Vector2, radius: float, fill: Color, text: String) -> void:
 	_canvas.draw_circle(centre, radius, fill)
 	_canvas.draw_arc(centre, radius, 0.0, TAU, 40, Color(0.9, 0.95, 1.0, 0.35),
 			2.0, true)
-	var size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20)
+	var size := FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24)
 	_canvas.draw_string(FONT, centre - size * 0.5 + Vector2(0.0, size.y * 0.72),
-			text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.95, 0.97, 1.0, 0.9))
+			text, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(0.95, 0.97, 1.0, 0.9))

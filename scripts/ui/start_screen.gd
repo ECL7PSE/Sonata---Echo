@@ -260,10 +260,10 @@ func _build_controls(root: Control) -> void:
 	if OS.has_feature("mobile"):
 		rows = [
 			["STICK", "move    (left half of the screen)"],
-			["ATK", "strike"],
-			["USE", "use, bench, doors"],
+			["E", "strike, use, bench, doors"],
+			["CHEST", "items    (middle of the left edge)"],
 			["TAP", "duel lanes    (hold for long notes)"],
-			["II", "pause"],
+			["II", "pause and settings    (top left)"],
 		]
 	var y := 122.0
 	for r in rows:
