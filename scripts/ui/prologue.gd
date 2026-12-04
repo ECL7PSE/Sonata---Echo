@@ -1,7 +1,13 @@
 extends CanvasLayer
-## Cinematic opening cutscene that plays before a NEW run enters the dungeon.
-## Owns the whole presentation (art cross-dissolve, Ken Burns pan, letterbox
-## bars, staged subtitles, music) and emits `finished` when done.
+## Cinematic opening cutscene played before a NEW run enters the dungeon.
+##
+## One continuous camera move, not a slide deck: a single slow zoom (with a
+## slight rise) runs across the whole intro, painted panels cross-dissolve
+## beneath it, and each beat shows exactly one line of story text. Opens on
+## black with a slow-breathing glow, closes on an "ECHO" title card, then
+## emits `finished` exactly once so start_screen.gd can start the run.
+##
+## Any key/click jumps to the next beat; ESC skips straight to the end.
 ##
 ## Usage (from start_screen.gd):
 ##     var p := load("res://scripts/ui/prologue.gd").new()
@@ -15,118 +21,110 @@ const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 # ------------------------------------------------------------------ layout
 const SCREEN_W := 1152.0
 const SCREEN_H := 648.0
+const CENTER := Vector2(SCREEN_W * 0.5, SCREEN_H * 0.5)
 
-# Letterbox bar height (top + bottom).
 const LETTERBOX_H := 40.0
 
-# The story text sits on the lower third of the frame, on the dark end of
-# the scrim, like film subtitles.
-const SCRIM_TOP := 300.0
-const HEADING_Y := 340.0
-const BODY_Y := 396.0
+# The one story line per beat: centered on the lower third, over the scrim.
+const LINE_X := 146.0
+const LINE_Y := 436.0
+const LINE_W := 860.0
+const LINE_H := 96.0
+const LINE_SIZE := 20
 
-const BEAT_HEADING_SIZE := 30
-const BEAT_BODY_SIZE := 19
-const BODY_MAX_W := 900.0
-const BODY_H := 180.0
+# Title card.
+const TITLE_W := 420.0
+const TITLE_Y := 226.0
+const TITLE_SIZE := 72
+const TITLE_ORN_W := 320.0
+const TITLE_ORN_Y := 344.0
 
 const BEAT_INDICATOR_X := 26.0
 const BEAT_INDICATOR_Y := SCREEN_H - LETTERBOX_H - 26.0
 const PROMPT_W := 320.0
 const PROMPT_Y := SCREEN_H - LETTERBOX_H - 26.0
 
-# ------------------------------------------------------------------ timing
+# ------------------------------------------------------------------ pacing
+# Per beat: panel dissolves in (0.0-1.4), text fades in (1.0-1.9), holds,
+# text fades out (7.0-8.0), next beat's dissolve takes over seamlessly.
+const OPEN_SECONDS := 3.2        # breathing glow on black before panel 1
+const BEAT_SECONDS := 8.0        # full life of one beat
+const DISSOLVE_SECONDS := 1.4    # panel cross-dissolve
+const TEXT_IN_DELAY := 1.0       # text waits for the panel to resolve
+const TEXT_IN_SECONDS := 0.9
+const TEXT_OUT_SECONDS := 1.0
+# Keep positive: the quiet middle of each beat.
+const BEAT_HOLD_SECONDS := BEAT_SECONDS - TEXT_IN_DELAY - TEXT_IN_SECONDS - TEXT_OUT_SECONDS
+const TITLE_FADE_SECONDS := 1.6  # panels sink to black before the card
+const TITLE_IN_SECONDS := 1.8
+const TITLE_HOLD_SECONDS := 4.5  # the ECHO card holds before handing back
+const FINISH_SECONDS := 0.6
 const LETTERBOX_SECONDS := 0.6
-const FADE_SECONDS := 0.35
-const CROSS_DISSOLVE_SECONDS := 0.45
-const BEAT_HOLD_SECONDS := 0.10
-const CHUNK_GAP_SECONDS := 0.80
-const CHUNK_FADE_SECONDS := 0.45
-const KEN_BURNS_SECONDS := 6.0
+
+# The camera: one tween for the whole intro, one direction. Zoom only grows,
+# drift only rises, so the motion never reverses and never pops at a beat
+# change. Both art layers receive the exact same transform every frame, so
+# cross-dissolves are pixel-continuous by construction.
+const CAM_ZOOM_START := 1.06
+const CAM_ZOOM_END := 1.26
+const CAM_DRIFT_Y_START := 8.0
+const CAM_DRIFT_Y_END := -10.0
+
+# Breathing glow (open + title card).
+const GLOW_SIZE := 760.0
+const GLOW_A_LOW := 0.10
+const GLOW_A_HIGH := 0.22
+const GLOW_BREATH_SECONDS := 3.4
 
 # ------------------------------------------------------------------ beats
-# Panels used: beat_01, beat_02, beat_03, beat_05, beat_06, beat_07 (beat_04
-# stays in the repo but is unused; the DUNGEON beat is folded into HATMAN).
-# Body chunks are revealed one after another automatically.
+# One panel + one line each. beat_04/beat_06 stay in the repo, unused. A
+# missing texture degrades to a dark gradient + ornament, never a crash.
 const BEATS := [
 	{
-		"heading": "THE MELODIA",
 		"panel": "beat_01",
-		"chunks": [
-			"Long ago, the world ran on one song. People called it the Melodia.",
-			"Every river, town and forest moved in time with it, and the days had a shape because the song gave them one.",
-		],
-		"drift": Vector2(-20.0, 0.0),
+		"text": "Long ago, the world ran on one song. They called it the Melodia.",
 	},
 	{
-		"heading": "THE BREAKING",
 		"panel": "beat_02",
-		"chunks": [
-			"Then one night the song broke. The places that depended on it went quiet and sank into the dark.",
-			"The ones left behind named them the Lost Worlds, and called the silence that swallowed them the Echo - all that was left of the music was a faint sound fading away.",
-		],
-		"drift": Vector2(0.0, -20.0),
+		"text": "Then one night, the song broke. The silence that followed was called the Echo.",
 	},
 	{
-		"heading": "THE HATMAN",
 		"panel": "beat_03",
-		"chunks": [
-			"The Hatman was once a conductor. He kept the beat for the old court in a black coat and a tall hat.",
-			"He was there the night the song broke, and he could not hold the beat. He has blamed himself ever since.",
-			"Now he is the only one who remembers how the song is meant to go, and he carries that memory down into the dungeon, where the broken pieces of the song fell and turned to stone.",
-		],
-		"drift": Vector2(20.0, 0.0),
+		"text": "The Hatman kept the beat for the old court. He was there when it broke. He has blamed himself ever since.",
 	},
 	{
-		"heading": "THE QUIET CHANGED THEM",
 		"panel": "beat_05",
-		"chunks": [
-			"The creatures here were not always monsters. They once listened to the music, and when it stopped, the silence changed them.",
-			"Slimes creep the cistern. Mushrooms stand in the crypt like a choir that forgot its song. Bats and rats nest in the forge and the vault, and flying eyes drift over the well.",
-			"Goblins bang on scraps of metal in their den, copying a rhythm they cannot remember. Mimics wait in the dark, pretending to be treasure because they forgot what they used to be.",
-		],
-		"drift": Vector2(0.0, 20.0),
+		"text": "The creatures of the deep hold pieces of the lost song. Play along, and they let go.",
 	},
 	{
-		"heading": "PLAYING ALONG",
-		"panel": "beat_06",
-		"chunks": [
-			"They do not fight with weapons. They fight with rhythm, because rhythm is the only thing left in them.",
-			"So the Hatman does not strike them down. He walks up to each one and plays along until the two are in time.",
-			"Keep the tempo and his hit is clean; miss, and he feels it. Every creature that finds the beat again gives up a piece of the lost song, and the sealed doors open so he can go deeper.",
-		],
-		"drift": Vector2(-15.0, -15.0),
-	},
-	{
-		"heading": "THE PILLAR",
 		"panel": "beat_07",
-		"chunks": [
-			"At the very end, a pillar rises out of the stone in the bone hall at the center, humming one steady note: the last part of the Melodia, still trying to start over.",
-			"When the Hatman touches it, the dungeon resets. The rooms close, the creatures return, and he wakes up at the beginning again.",
-			"He does not know if the pillar is kind or cruel. He only knows the song is not finished, and that somewhere in the loop he has to find the one note that ends the Echo and brings the music back.",
-		],
-		"drift": Vector2(15.0, 15.0),
+		"text": "Below it all, a pillar hums one steady note. Find the note that ends the Echo.",
 	},
 ]
-
 
 var _root: Control
 var _backdrop: ColorRect
 var _letter_top: ColorRect
 var _letter_bottom: ColorRect
-var _art_front: TextureRect
-var _art_back: TextureRect
+var _glow: TextureRect
+var _art_a: TextureRect
+var _art_b: TextureRect
+var _art_cur: TextureRect
 var _scrim: TextureRect
-var _heading: Label
-var _body: Label
+var _line: Label
+var _title: Label
+var _title_orn: Control
 var _indicator: Label
 var _prompt: Label
-var _tween: Tween
-var _text_tween: Tween
-var _pan_tween: Tween
-var _beat_index: int = 0
-var _skipping: bool = false
-var _awaiting_input: bool = false
+
+var _seq: Tween        # beat pacing: text in/hold/out, auto-advance, title
+var _dissolve: Tween   # current panel cross-dissolve (killed before reborn)
+var _cam: Tween        # the one continuous camera move
+var _glow_tw: Tween    # breathing loop
+var _letter_tw: Tween  # letterbox slide-in
+
+var _beat_index: int = -1
+var _done: bool = false
 
 
 func _ready() -> void:
@@ -134,14 +132,15 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
 	Audio.play_music("res://audio/Music/Deep Resonance.wav")
-	# Letterbox bars slide in over ~0.6s when the cutscene opens.
+	_start_glow()
+	_start_camera()
+	_run_sequence(0)
+	# Letterbox bars slide in over the art while the glow breathes.
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(_letter_top, "modulate:a", 1.0, LETTERBOX_SECONDS)
 	tw.tween_property(_letter_bottom, "modulate:a", 1.0, LETTERBOX_SECONDS)
-	# First panel arrives once the bars are in, not on top of them.
-	tw.tween_callback(func(): _show_beat(0)).set_delay(LETTERBOX_SECONDS)
-	_tween = tw
+	_letter_tw = tw
 
 
 func _build_ui() -> void:
@@ -157,19 +156,69 @@ func _build_ui() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_backdrop)
 
-	# Letterbox bars: slide in when the cutscene opens, slide out at the end.
-	var letter_wrap := Control.new()
-	letter_wrap.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	letter_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(letter_wrap)
+	# Breathing glow: a code-made radial bloom behind everything. It opens
+	# the intro on black and returns behind the final title card.
+	var grad := Gradient.new()
+	grad.set_color(0, Color(0.486, 0.965, 1.0, 0.5))
+	grad.set_color(1, Color(0.486, 0.965, 1.0, 0.0))
+	var gt := GradientTexture2D.new()
+	gt.gradient = grad
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(0.5, 0.0)
+	gt.width = 512
+	gt.height = 512
+	_glow = TextureRect.new()
+	_glow.texture = gt
+	_glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_glow.stretch_mode = TextureRect.STRETCH_SCALE
+	_glow.size = Vector2(GLOW_SIZE, GLOW_SIZE)
+	_glow.position = CENTER - Vector2(GLOW_SIZE, GLOW_SIZE) * 0.5
+	_glow.pivot_offset = Vector2(GLOW_SIZE, GLOW_SIZE) * 0.5
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_glow.modulate.a = 0.0
+	_root.add_child(_glow)
 
+	# Two full-rect art layers for cross-dissolve; both are driven by the
+	# one camera, so whichever pair is mid-dissolve stays in lockstep.
+	_art_a = _make_art_layer()
+	_art_a.modulate.a = 0.0
+	_root.add_child(_art_a)
+	_art_b = _make_art_layer()
+	_art_b.modulate.a = 0.0
+	_root.add_child(_art_b)
+	_art_cur = _art_a
+
+	# Gradient scrim: transparent at the top -> near-black at the bottom, so
+	# the story line reads like film subtitles. Code-only, no asset file.
+	var sgrad := Gradient.new()
+	sgrad.colors = [
+		Color(0.02, 0.02, 0.04, 0.0),
+		Color(0.02, 0.02, 0.04, 0.85),
+		Color(0.02, 0.02, 0.04, 0.90),
+		Color(0.02, 0.02, 0.04, 0.92),
+	]
+	sgrad.offsets = [0.0, 0.12, 0.22, 1.0]
+	var sgt := GradientTexture2D.new()
+	sgt.gradient = sgrad
+	sgt.fill = GradientTexture2D.FILL_LINEAR
+	_scrim = TextureRect.new()
+	_scrim.texture = sgt
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scrim.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_scrim.offset_top = 300.0
+	_scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	_root.add_child(_scrim)
+
+	# Letterbox bars drawn OVER the art, so the frame reads as cinema.
 	_letter_top = ColorRect.new()
 	_letter_top.color = Color.BLACK
 	_letter_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_letter_top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	_letter_top.offset_bottom = -LETTERBOX_H
+	_letter_top.offset_bottom = LETTERBOX_H
 	_letter_top.modulate.a = 0.0
-	letter_wrap.add_child(_letter_top)
+	_root.add_child(_letter_top)
 
 	_letter_bottom = ColorRect.new()
 	_letter_bottom.color = Color.BLACK
@@ -177,55 +226,38 @@ func _build_ui() -> void:
 	_letter_bottom.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_letter_bottom.offset_top = -LETTERBOX_H
 	_letter_bottom.modulate.a = 0.0
-	letter_wrap.add_child(_letter_bottom)
+	_root.add_child(_letter_bottom)
 
-	# Two full-rect art layers for cross-dissolve; only one is visible at a time.
-	_art_back = _make_art_layer()
-	_art_back.modulate.a = 0.0
-	_root.add_child(_art_back)
-	_art_front = _make_art_layer()
-	_art_front.modulate.a = 1.0
-	_root.add_child(_art_front)
+	# The single story line, centered like a film subtitle.
+	_line = GothUI.label("", LINE_SIZE, GothUI.TEXT)
+	_line.position = Vector2(LINE_X, LINE_Y)
+	_line.size = Vector2(LINE_W, LINE_H)
+	_line.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_line.modulate.a = 0.0
+	_root.add_child(_line)
 
-	# Gradient scrim: transparent at the top -> near-black at the bottom, so
-	# the subtitles read like film credits. Code-only, no asset file.
-	var grad := Gradient.new()
-	grad.colors = [
-		Color(0.02, 0.02, 0.04, 0.0),
-		Color(0.02, 0.02, 0.04, 0.85),
-		Color(0.02, 0.02, 0.04, 0.90),
-		Color(0.02, 0.02, 0.04, 0.92),
-	]
-	var offsets := [0.0, 0.12, 0.22, 1.0]
-	grad.offsets = offsets
-	var gt := GradientTexture2D.new()
-	gt.gradient = grad
-	gt.fill = GradientTexture2D.FILL_LINEAR
-	_scrim = TextureRect.new()
-	_scrim.texture = gt
-	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_scrim.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_scrim.offset_top = SCRIM_TOP
-	_scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_scrim.stretch_mode = TextureRect.STRETCH_SCALE
-	_scrim.modulate.a = 1.0
-	_root.add_child(_scrim)
+	# Final title card, hidden until the last beat has sunk to black.
+	_title = GothUI.label("ECHO", TITLE_SIZE, GothUI.CYAN)
+	_title.position = Vector2((SCREEN_W - TITLE_W) * 0.5, TITLE_Y)
+	_title.size = Vector2(TITLE_W, 96.0)
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.pivot_offset = Vector2(TITLE_W * 0.5, 48.0)
+	_title.modulate.a = 0.0
+	_root.add_child(_title)
 
-	# Heading: cyan, subtitle-style upper area.
-	_heading = GothUI.label("", BEAT_HEADING_SIZE, GothUI.CYAN)
-	_heading.position = Vector2(60.0, HEADING_Y)
-	_heading.size = Vector2(BODY_MAX_W, 48.0)
-	_root.add_child(_heading)
+	var orn_holder := Control.new()
+	orn_holder.position = Vector2((SCREEN_W - TITLE_ORN_W) * 0.5, TITLE_ORN_Y)
+	orn_holder.size = Vector2(TITLE_ORN_W, 30.0)
+	orn_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orn_holder.modulate.a = 0.0
+	orn_holder.add_child(GothUI.ornament(GothUI.ORN_DIVIDER, GothUI.BORDER_DIM,
+			GothUI.CRIMSON))
+	_title_orn = orn_holder
+	_root.add_child(_title_orn)
 
-	# Body: light, wrapped, left aligned under the heading.
-	_body = GothUI.label("", BEAT_BODY_SIZE, GothUI.TEXT)
-	_body.position = Vector2(60.0, BODY_Y)
-	_body.size = Vector2(BODY_MAX_W, BODY_H)
-	_body.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_root.add_child(_body)
-
-	# Beat counter ("1 / 6").
-	_indicator = GothUI.label("1 / 6", 16, GothUI.DIM)
+	# Beat counter ("1 / 5"), blank until the first panel lands.
+	_indicator = GothUI.label("", 16, GothUI.DIM)
 	_indicator.position = Vector2(BEAT_INDICATOR_X, BEAT_INDICATOR_Y)
 	_indicator.size = Vector2(60.0, 20.0)
 	_root.add_child(_indicator)
@@ -237,12 +269,15 @@ func _build_ui() -> void:
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(_prompt)
 
+	# Park the camera at its opening framing until the move begins.
+	_apply_camera(0.0)
+
 
 func _make_art_layer() -> TextureRect:
 	var t := TextureRect.new()
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# Painted panels, not pixel art: NEAREST shimmers (looks shaky) at the
-	# fractional 1.125x display scale, LINEAR pans smoothly.
+	# fractional display scale, LINEAR pans smoothly.
 	t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_SCALE
@@ -250,108 +285,170 @@ func _make_art_layer() -> TextureRect:
 	return t
 
 
-## Show beat `idx`: cross-dissolve art onto the hidden layer, start the Ken
-## Burns pan, then stage the first subtitle chunk.
-func _show_beat(idx: int) -> void:
-	if idx >= BEATS.size():
-		_finish()
-		return
-	_beat_index = idx
+# ------------------------------------------------------------------ pacing
 
-	# The previous beat's tweens must not carry over: a stale dissolve
-	# callback would restart the pan (or the text) on top of the new beat.
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	if _pan_tween != null and _pan_tween.is_valid():
-		_pan_tween.kill()
-		_pan_tween = null
+## The whole intro as ONE sequential tween: open beat -> beats -> title card.
+## Input kills and rebuilds this from any beat; the camera never restarts.
+func _run_sequence(start_i: int, skip_open: bool = false) -> void:
+	_kill_seq()
+	var tw := create_tween()
+	if start_i == 0 and not skip_open:
+		tw.tween_interval(OPEN_SECONDS)
+	for i in range(start_i, BEATS.size()):
+		tw.tween_callback(_begin_beat.bind(i))
+		tw.tween_property(_line, "modulate:a", 1.0, TEXT_IN_SECONDS) \
+				.set_delay(TEXT_IN_DELAY).set_trans(Tween.TRANS_SINE) \
+				.set_ease(Tween.EASE_IN_OUT)
+		tw.tween_interval(BEAT_HOLD_SECONDS)
+		tw.tween_property(_line, "modulate:a", 0.0, TEXT_OUT_SECONDS) \
+				.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(_show_title)
+	tw.tween_interval(TITLE_HOLD_SECONDS)
+	tw.tween_callback(_finish)
+	_seq = tw
 
-	var beat := BEATS[idx] as Dictionary
-	var drift: Vector2 = beat["drift"]
-	_indicator.text = str(idx + 1) + " / " + str(BEATS.size())
 
-	# Cross-dissolve: put new texture on the hidden layer, fade it in while
-	# the current front fades out. Screen is never transparent.
-	var hidden := _art_back if _art_front.modulate.a > 0.5 else _art_front
-	var visible := _art_front if hidden == _art_back else _art_back
-	_set_art_layer(hidden, beat["panel"])
-	hidden.modulate.a = 0.0
-	visible.modulate.a = 1.0
-	# The incoming panel starts centred and slightly zoomed in, so the pan
-	# always has room to move without showing an edge.
-	hidden.pivot_offset = Vector2(SCREEN_W * 0.5, SCREEN_H * 0.5)
-	hidden.scale = Vector2.ONE * 1.08
-	hidden.position = -drift * 0.5
+## Beat `i` begins: load its panel onto the hidden layer and cross-dissolve.
+## Both layers share the camera transform, so the dissolve is seamless even
+## when a fast reader cuts the previous one short.
+func _begin_beat(i: int) -> void:
+	_beat_index = i
+	var beat := BEATS[i] as Dictionary
+	var nxt := _art_b if _art_cur == _art_a else _art_a
+	_set_art_layer(nxt, str(beat["panel"]))
+	_line.text = str(beat["text"])
+	_line.modulate.a = 0.0
+	_indicator.text = str(i + 1) + " / " + str(BEATS.size())
 
+	if _dissolve != null and _dissolve.is_valid():
+		_dissolve.kill()
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(hidden, "modulate:a", 1.0, CROSS_DISSOLVE_SECONDS)
-	tw.tween_property(visible, "modulate:a", 0.0, CROSS_DISSOLVE_SECONDS)
-	# Swap which layer is "front" once the dissolve completes.
-	tw.tween_callback(func():
-		_art_front = hidden
-		_art_back = visible
-		# Start the Ken Burns pan on the new front layer.
-		_start_ken_burns(_art_front, drift)
-	).set_delay(CROSS_DISSOLVE_SECONDS)
-
-	_awaiting_input = false
-	_skipping = false
-
-	# Heading comes in with the first chunk.
-	_heading.text = beat["heading"]
-	_heading.modulate.a = 0.0
-	_body.text = ""
-	_body.modulate.a = 0.0
-
-	tw.tween_callback(_show_first_chunk).set_delay(CROSS_DISSOLVE_SECONDS + BEAT_HOLD_SECONDS)
-	_tween = tw
+	tw.set_trans(Tween.TRANS_SINE)
+	tw.set_ease(Tween.EASE_IN_OUT)
+	# Fade from the CURRENT alphas: no snapping, even mid-dissolve.
+	tw.tween_property(nxt, "modulate:a", 1.0, DISSOLVE_SECONDS)
+	tw.tween_property(_art_cur, "modulate:a", 0.0, DISSOLVE_SECONDS)
+	# The open glow gives way to the first panel.
+	if _glow_tw != null and _glow_tw.is_valid():
+		_glow_tw.kill()
+		_glow_tw = null
+	if _glow.modulate.a > 0.005:
+		tw.tween_property(_glow, "modulate:a", 0.0, DISSOLVE_SECONDS)
+	_dissolve = tw
+	_art_cur = nxt
 
 
-## Start the subtitle chain unless a fast reader already revealed the text.
-func _show_first_chunk() -> void:
-	if not _awaiting_input:
-		_show_chunk(0)
+## The finale: panels sink to black, ECHO rises on the glow, holds, and the
+## sequence tween calls _finish.
+func _show_title() -> void:
+	_beat_index = BEATS.size()
+	_line.text = ""
+	_indicator.text = ""
+	_prompt.text = "PRESS ANY KEY"
+	if _dissolve != null and _dissolve.is_valid():
+		_dissolve.kill()
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.set_trans(Tween.TRANS_SINE)
+	tw.set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_art_a, "modulate:a", 0.0, TITLE_FADE_SECONDS)
+	tw.tween_property(_art_b, "modulate:a", 0.0, TITLE_FADE_SECONDS)
+	tw.tween_property(_scrim, "modulate:a", 0.0, TITLE_FADE_SECONDS)
+	_start_glow()
+	_title.modulate.a = 0.0
+	_title.scale = Vector2.ONE * 1.10
+	_title_orn.modulate.a = 0.0
+	tw.tween_property(_title, "modulate:a", 1.0, TITLE_IN_SECONDS)
+	tw.tween_property(_title, "scale", Vector2.ONE, TITLE_IN_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_title_orn, "modulate:a", 1.0, TITLE_IN_SECONDS) \
+			.set_delay(TITLE_IN_SECONDS * 0.5)
+	_dissolve = tw
 
 
-## Apply a texture (or the dark-gradient fallback) to an art layer.
-func _set_art_layer(layer: TextureRect, name: String) -> void:
+## The slow-breathing glow: alpha and scale rise and fall on a sine loop.
+func _start_glow() -> void:
+	if _glow_tw != null and _glow_tw.is_valid():
+		_glow_tw.kill()
+	var tw := create_tween()
+	tw.set_loops()
+	tw.set_parallel(true)
+	tw.tween_property(_glow, "modulate:a", GLOW_A_HIGH, GLOW_BREATH_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_glow, "scale", Vector2.ONE * 1.06, GLOW_BREATH_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_property(_glow, "modulate:a", GLOW_A_LOW, GLOW_BREATH_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(_glow, "scale", Vector2.ONE, GLOW_BREATH_SECONDS) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_glow_tw = tw
+
+
+## ONE camera tween for the whole intro: it starts after the open and runs
+## across all five beats. Beat changes never touch it, so the move is
+## continuous no matter how fast the player advances.
+func _start_camera() -> void:
+	var total: float = BEAT_SECONDS * float(BEATS.size())
+	var tw := create_tween()
+	var step := tw.tween_method(_apply_camera, 0.0, 1.0, total)
+	step.set_delay(OPEN_SECONDS)
+	step.set_trans(Tween.TRANS_SINE)
+	step.set_ease(Tween.EASE_IN_OUT)
+	_cam = tw
+
+
+## Both art layers get the same transform from one progress value, so a
+## cross-dissolve is two copies of the same frame fading - never a pop.
+## Zoom grows monotonically and the rise never reverses.
+func _apply_camera(t: float) -> void:
+	var s: float = lerpf(CAM_ZOOM_START, CAM_ZOOM_END, t)
+	var y: float = lerpf(CAM_DRIFT_Y_START, CAM_DRIFT_Y_END, t)
+	var arts: Array[TextureRect] = [_art_a, _art_b]
+	for art in arts:
+		art.pivot_offset = CENTER
+		art.scale = Vector2(s, s)
+		art.position = Vector2(0.0, y)
+
+
+# ------------------------------------------------------------------ panels
+
+## Apply a texture (or the dark-gradient fallback) to an art layer. Alpha is
+## owned by the dissolve tween and is never touched here.
+func _set_art_layer(art: TextureRect, panel_name: String) -> void:
 	# Remove any stale fallback children first.
-	while layer.get_child_count() > 0:
-		layer.get_child(0).queue_free()
+	while art.get_child_count() > 0:
+		art.get_child(0).queue_free()
 
-	var tex := _load_panel(name)
+	var tex := _load_panel(panel_name)
 	if tex != null:
-		layer.texture = tex
-		layer.stretch_mode = TextureRect.STRETCH_SCALE
-		layer.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		layer.modulate.a = 1.0
+		art.texture = tex
 		return
 
-	# Fallback: dark gradient panel with a faint note ornament.
-	layer.texture = null
-	layer.modulate.a = 1.0
+	# Fallback: dark gradient panel with a faint ornament.
+	art.texture = null
 	var holder := Control.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(holder)
-	var grad := ColorRect.new()
-	grad.color = Color(0.09, 0.07, 0.12, 1.0)
-	grad.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	grad.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	holder.add_child(grad)
+	art.add_child(holder)
+	var fill := ColorRect.new()
+	fill.color = Color(0.09, 0.07, 0.12, 1.0)
+	fill.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(fill)
 	var note := GothUI.ornament(GothUI.ORN_CROSS, Color(0.3, 0.28, 0.4, 0.35))
 	note.modulate.a = 0.0
 	holder.add_child(note)
-	var tw := create_tween()
+	# Bound to the note, so it dies with it on fast clicking.
+	var tw := note.create_tween()
 	tw.tween_property(note, "modulate:a", 0.35, 1.0)
 
 
-func _load_panel(name: String) -> Texture2D:
+func _load_panel(panel_name: String) -> Texture2D:
 	var paths := [
-		"res://Assets/UI/prologue/" + name + ".png",
-		"res://Assets/UI/prologue/" + name + ".jpg",
-		"res://Assets/UI/prologue/" + name + ".webp",
+		"res://Assets/UI/prologue/" + panel_name + ".png",
+		"res://Assets/UI/prologue/" + panel_name + ".jpg",
+		"res://Assets/UI/prologue/" + panel_name + ".webp",
 	]
 	for p in paths:
 		var res := load(p)
@@ -360,63 +457,15 @@ func _load_panel(name: String) -> Texture2D:
 	return null
 
 
-## Slow Ken Burns: scale 1.08 -> 1.14 over ~6s, pivot centre, plus a small
-## drift in a per-beat direction so edges never show.
-func _start_ken_burns(layer: TextureRect, drift: Vector2) -> void:
-	layer.pivot_offset = Vector2(SCREEN_W * 0.5, SCREEN_H * 0.5)
-	layer.scale = Vector2.ONE * 1.08
-	layer.position = -drift * 0.5
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(layer, "scale", Vector2.ONE * 1.14, KEN_BURNS_SECONDS)
-	tw.tween_property(layer, "position", drift * 0.5, KEN_BURNS_SECONDS)
-	_pan_tween = tw
-
-
-## Reveal subtitle chunk `ci` with a fade + small 12px rise.
-func _show_chunk(ci: int) -> void:
-	var beat := BEATS[_beat_index] as Dictionary
-	var chunks := beat["chunks"] as Array
-	if ci >= chunks.size():
-		_awaiting_input = true
-		return
-
-	# Chunks stack up: each new line is added to the ones already read.
-	var text := ""
-	for i in range(ci + 1):
-		if i > 0:
-			text += "\n"
-		text += str(chunks[i])
-	_body.text = text
-	_body.position = Vector2(60.0, BODY_Y - 12.0)
-
-	var tw := create_tween()
-	tw.set_parallel(true)
-	if ci == 0:
-		# Heading comes in with the first chunk.
-		_heading.modulate.a = 0.0
-		_body.modulate.a = 0.0
-		tw.tween_property(_heading, "modulate:a", 1.0, CHUNK_FADE_SECONDS)
-		tw.tween_property(_body, "modulate:a", 1.0, CHUNK_FADE_SECONDS)
-		tw.tween_property(_body, "position:y", BODY_Y, CHUNK_FADE_SECONDS)
-	else:
-		# Later chunks brighten the whole block instead of re-fading it.
-		_body.modulate.a = 0.6
-		tw.tween_property(_body, "modulate:a", 1.0, CHUNK_FADE_SECONDS)
-	# The whole chunk chain lives in this one tween (fade -> gap -> next
-	# chunk), so killing it stops every pending reveal. No dangling timers.
-	tw.chain().tween_interval(CHUNK_GAP_SECONDS)
-	tw.chain().tween_callback(func(): _show_chunk(ci + 1))
-	_text_tween = tw
-
+# ------------------------------------------------------------------ input
 
 func _input(event: InputEvent) -> void:
-	if _skipping:
+	if _done:
 		return
 	if event is InputEventKey:
 		if event.pressed and not event.echo:
 			if event.keycode == KEY_ESCAPE:
-				_skip()
+				_finish()
 			else:
 				_advance()
 			get_viewport().set_input_as_handled()
@@ -426,70 +475,69 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
-## A press while text is still revealing finishes the text instead of eating
-## the input; the next press advances the beat.
-func _reveal_all_chunks() -> void:
-	if _text_tween != null and _text_tween.is_valid():
-		_text_tween.kill()
-	_text_tween = null
-	var beat := BEATS[_beat_index] as Dictionary
-	var chunks := beat["chunks"] as Array
-	var text := ""
-	for i in chunks.size():
-		if i > 0:
-			text += "\n"
-		text += str(chunks[i])
-	_body.text = text
-	_body.position = Vector2(60.0, BODY_Y)
-	_heading.modulate.a = 1.0
-	_body.modulate.a = 1.0
-	_awaiting_input = true
-
-
-## Advance to the next beat (the text reveals itself; no per-chunk click).
+## Any key/click: jump to the next beat (the camera keeps its own pace), or
+## end the hold early once the title card is up.
 func _advance() -> void:
-	if _skipping:
+	if _done:
 		return
-	if not _awaiting_input:
-		_reveal_all_chunks()
+	var next_i: int = _beat_index + 1
+	if next_i >= BEATS.size():
+		_finish()
 		return
-	_awaiting_input = false
-	if _text_tween != null and _text_tween.is_valid():
-		_text_tween.kill()
-	# The panel cross-dissolves into the next beat, so there is no dip to
-	# black and the title screen never shows through.
-	_show_beat(_beat_index + 1)
+	# A press during the black open (index -1) starts the first panel now
+	# instead of queueing another full open wait.
+	_run_sequence(next_i, _beat_index == -1)
 
 
-## ESC skips straight to the end (quick fade out, then emit finished).
-func _skip() -> void:
-	if _skipping:
+## ESC or the natural end: one quick fade to black, then `finished` exactly
+## once. The dungeon music is already the same file, so the handover is
+## seamless on the audio side too.
+func _finish() -> void:
+	if _done:
 		return
-	_skipping = true
-	_awaiting_input = false
-	if _tween != null and _tween.is_valid():
-		_tween.kill()
-	if _text_tween != null and _text_tween.is_valid():
-		_text_tween.kill()
-	if _pan_tween != null and _pan_tween.is_valid():
-		_pan_tween.kill()
+	_done = true
+	_kill_all()
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(_art_front, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_art_back, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_scrim, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_heading, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_body, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_indicator, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_prompt, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_letter_top, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_property(_letter_bottom, "modulate:a", 0.0, FADE_SECONDS * 0.5)
-	tw.tween_callback(func(): _finish()).set_delay(FADE_SECONDS * 0.5 + BEAT_HOLD_SECONDS)
-	_tween = tw
+	tw.tween_property(_art_a, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_art_b, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_glow, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_scrim, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_line, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_title, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_title_orn, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_indicator, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_prompt, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_letter_top, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.tween_property(_letter_bottom, "modulate:a", 0.0, FINISH_SECONDS)
+	tw.chain().tween_callback(_emit_finished)
+	_seq = tw
 
 
-func _finish() -> void:
-	_awaiting_input = false
-	_skipping = true
+func _emit_finished() -> void:
 	queue_free()
 	finished.emit()
+
+
+# ------------------------------------------------------------------ tweens
+
+func _kill_seq() -> void:
+	if _seq != null and _seq.is_valid():
+		_seq.kill()
+	_seq = null
+	if _dissolve != null and _dissolve.is_valid():
+		_dissolve.kill()
+	_dissolve = null
+
+
+func _kill_all() -> void:
+	_kill_seq()
+	if _cam != null and _cam.is_valid():
+		_cam.kill()
+	_cam = null
+	if _glow_tw != null and _glow_tw.is_valid():
+		_glow_tw.kill()
+	_glow_tw = null
+	if _letter_tw != null and _letter_tw.is_valid():
+		_letter_tw.kill()
+	_letter_tw = null
