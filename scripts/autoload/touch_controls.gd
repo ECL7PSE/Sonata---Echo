@@ -18,6 +18,7 @@ const STICK_KNOB := 32.0
 const STICK_DEADZONE := 0.22
 const ACTION_RADIUS := 66.0
 const CHEST_RADIUS := 36.0
+const MAP_RADIUS := 30.0
 const SETTINGS_RADIUS := 26.0
 const EDGE := 46.0
 
@@ -26,7 +27,7 @@ var _on := false
 var _stick_touch := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vector := Vector2.ZERO
-var _touches := {}  # touch index -> "action" | "chest" | "settings"
+var _touches := {}  # touch index -> "action" | "chest" | "map" | "settings"
 var _pressed := {}  # action name -> true while a touch holds it
 
 
@@ -94,6 +95,11 @@ func _chest_center() -> Vector2:
 	return Vector2(EDGE + CHEST_RADIUS, _canvas.size.y * 0.5)
 
 
+func _map_center() -> Vector2:
+	# Under the chest, still on the left edge and clear of the stick zone.
+	return Vector2(EDGE + MAP_RADIUS, _canvas.size.y * 0.5 + 96.0)
+
+
 func _settings_center() -> Vector2:
 	# Below the heart row, which owns the very top-left corner.
 	return Vector2(EDGE + SETTINGS_RADIUS, EDGE + SETTINGS_RADIUS + 34.0)
@@ -115,6 +121,12 @@ func _touch_down(index: int, pos: Vector2) -> void:
 		var items := scene.get_node_or_null("InventoryUI") if scene != null else null
 		if items != null:
 			items.call("toggle")
+		return
+	if pos.distance_to(_map_center()) <= MAP_RADIUS + 14.0:
+		_touches[index] = "map"
+		var save := get_node_or_null("/root/SaveManager")
+		if save != null:
+			save.call("toggle_map")
 		return
 	if pos.distance_to(_action_center()) <= ACTION_RADIUS + 16.0:
 		_touches[index] = "action"
@@ -212,6 +224,8 @@ func _draw_controls() -> void:
 	_ring_button(_settings_center(), SETTINGS_RADIUS,
 			Color(0.1, 0.12, 0.2, 0.42), "II")
 	_chest_button()
+	_ring_button(_map_center(), MAP_RADIUS,
+			Color(0.08, 0.14, 0.22, 0.5), "M")
 
 
 func _chest_button() -> void:

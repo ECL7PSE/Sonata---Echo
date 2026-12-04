@@ -262,6 +262,7 @@ func _build_controls(root: Control) -> void:
 			["STICK", "move    (left half of the screen)"],
 			["E", "strike, use, bench, doors"],
 			["CHEST", "items    (middle of the left edge)"],
+			["M", "map    (below the chest)"],
 			["TAP", "duel lanes    (hold for long notes)"],
 			["II", "pause and settings    (top left)"],
 		]
