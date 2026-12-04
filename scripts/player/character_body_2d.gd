@@ -85,6 +85,55 @@ func _search_tree(node: Node) -> Node2D:
 	return null
 
 
+## +: teleport the player straight to the Lich King boss room (bone_hall).
+## Debug / access shortcut. Guarded so it never fires during a rhythm battle,
+## while the pause menu is open, or outside the dungeon (title screen, etc.).
+## Uses KEY_EQUAL (the physical =/+ key, no Shift required) with KEY_PLUS as
+## a fallback for keyboards that report a dedicated plus key.
+const TELEPORT_KEY := KEY_EQUAL
+const TELEPORT_KEY_ALT := KEY_PLUS
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event.physical_keycode == TELEPORT_KEY
+				or event.physical_keycode == TELEPORT_KEY_ALT):
+		_teleport_to_boss_room()
+		get_viewport().set_input_as_handled()
+
+
+## Instantly moves the player to the entrance of bone_hall, the boss room.
+## The camera is recentred and the room's entered state is updated so the
+## boss gate behaves correctly. No gate animation or door interaction plays.
+func _teleport_to_boss_room() -> void:
+	var battle := get_node_or_null("/root/Battle")
+	if battle != null and battle.has_method("is_active") \
+			and battle.is_active():
+		return
+	var pause := get_node_or_null("/root/PauseMenu")
+	if pause != null and bool(pause.get("_open")):
+		return
+	var dungeon := _find_dungeon()
+	if dungeon == null:
+		return
+	var boss_room: Rect2i = dungeon.ROOMS["bone_hall"] as Rect2i
+	if boss_room.size == Vector2i.ZERO:
+		return
+	# Entrance: just inside the top edge of bone_hall, where the corridor
+	# from mimic_den descends into the boss room.
+	var cell_px := BUILDER.GRID * BUILDER.SCALE
+	var entrance_x := boss_room.position.x \
+			+ BUILDER.BOSS_DOOR_OFFSET_X + BUILDER.CORRIDOR_WIDTH / 2
+	var entrance_y := boss_room.position.y + 1
+	global_position = Vector2(entrance_x, entrance_y) * cell_px \
+			+ Vector2(cell_px, cell_px) * 0.5
+	velocity = Vector2.ZERO
+	if camera != null:
+		camera.reset_smoothing()
+	if dungeon.has_method("_on_room_entered"):
+		dungeon.call("_on_room_entered", "bone_hall")
+
+
 ## Movement penalties currently applied, keyed by the source that set them
 ## (a trap's instance id), e.g. {"@Area2D_42": 0.45}.
 ##
