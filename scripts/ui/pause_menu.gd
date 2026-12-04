@@ -190,3 +190,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		open()
 		if _open:
 			get_viewport().set_input_as_handled()
+
+
+## Android's back gesture pauses the run instead of closing the app.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if _open:
+		close()
+	else:
+		open()

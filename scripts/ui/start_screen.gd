@@ -257,6 +257,14 @@ func _build_controls(root: Control) -> void:
 		["F G J K", "duel rails"],
 		["ESC", "back"],
 	]
+	if OS.has_feature("mobile"):
+		rows = [
+			["STICK", "move    (left half of the screen)"],
+			["ATK", "strike"],
+			["USE", "use, bench, doors"],
+			["TAP", "duel lanes    (hold for long notes)"],
+			["II", "pause"],
+		]
 	var y := 122.0
 	for r in rows:
 		var keys := GothUI.label(str(r[0]), 22, GothUI.CYAN)

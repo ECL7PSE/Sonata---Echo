@@ -128,6 +128,9 @@ var _hold_start_time: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _hold_tick_index: Array[int] = [0, 0, 0, 0]
 var _hold_last_tick_sfx_time: Array[float] = [-1.0e20, -1.0e20, -1.0e20, -1.0e20]
 var _hold_delta_time: Array[float] = [0.0, 0.0, 0.0, 0.0]
+# Which finger is holding each lane down on a touchscreen (the keyboard uses
+# _hold_key); either source counts as holding the lane.
+var _lane_touch: Array[int] = [-1, -1, -1, -1]
 var _chart_time := -PRE_ROLL
 var _lead_started_usec := 0
 var _song_started := false
@@ -1353,6 +1356,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if not _active or not _song_started:
 		return
+	if event is InputEventScreenTouch:
+		_touch_duel(event.index, event.position, event.pressed)
+		return
 	# F/G/J/K remain live throughout the song, including while another lane is
 	# being held.
 	if event is InputEventKey and not event.echo:
@@ -1387,6 +1393,50 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		_try_hit(ATTACK, event.physical_keycode)
+
+
+## Taps the highway itself: the four columns are the four keys, so a finger
+## resting on a lane behaves exactly like the key being held down.
+func _touch_duel(index: int, pos: Vector2, pressed: bool) -> void:
+	if pressed:
+		var lane := _lane_at(pos)
+		if lane < 0:
+			return
+		get_viewport().set_input_as_handled()
+		_lane_touch[lane] = index
+		_try_hit(lane, 0)
+		return
+	for lane in LANES:
+		if _lane_touch[lane] != index:
+			continue
+		_lane_touch[lane] = -1
+		get_viewport().set_input_as_handled()
+		var i := _hold_note[lane]
+		if i < 0:
+			return
+		var tail := _note_time(i) + float(_pattern[i]["hold_seconds"])
+		if _chart_time + INPUT_OFFSET >= tail - HOLD_END_WINDOW:
+			_complete_hold(lane)
+		else:
+			_break_hold(lane)
+		return
+
+
+func _lane_at(pos: Vector2) -> int:
+	if pos.y < TRACK_TOP - 60.0 or pos.y > JUDGE_Y + 130.0:
+		return -1
+	if pos.x < TRACK_X or pos.x >= TRACK_X + TRACK_W:
+		return -1
+	return clampi(int((pos.x - TRACK_X) / LANE_W), 0, LANES - 1)
+
+
+## Either input source counts: a keyboard key still down, or a finger on the
+## lane.
+func _lane_held(lane: int) -> bool:
+	if _lane_touch[lane] >= 0:
+		return true
+	return _hold_key[lane] != 0 \
+			and Input.is_physical_key_pressed(_hold_key[lane])
 
 
 func _try_hit(lane: int, key: int = 0) -> void:
@@ -1482,6 +1532,7 @@ func _clear_hold_lane(lane: int) -> void:
 	_hold_note[lane] = -1
 	_hold_key[lane] = 0
 	_hold_delta_time[lane] = 0.0
+	_lane_touch[lane] = -1
 
 
 func _tick_hold() -> void:
@@ -1490,7 +1541,7 @@ func _tick_hold() -> void:
 		if i < 0:
 			continue
 		var tail := _note_time(i) + float(_pattern[i]["hold_seconds"])
-		if Input.is_physical_key_pressed(_hold_key[lane]):
+		if _lane_held(lane):
 			var ticks := int(floor(maxf(_chart_time - _hold_start_time[lane], 0.0)
 					/ HOLD_TICK_INTERVAL))
 			if ticks > _hold_tick_index[lane]:
