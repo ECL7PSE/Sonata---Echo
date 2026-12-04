@@ -36,6 +36,7 @@ var _settings: Control
 var _controls: Control
 var _buttons: Array[Button] = []
 var _fullscreen_btn: Button
+var _difficulty_btn: Button
 
 
 func _ready() -> void:
@@ -280,7 +281,7 @@ func _build_controls(root: Control) -> void:
 
 func _build_settings(root: Control) -> void:
 	_settings = _overlay(root)
-	var panel := CanvaUI.modal_panel(_settings, Vector2(760.0, 378.0))
+	var panel := CanvaUI.modal_panel(_settings, Vector2(760.0, 430.0))
 
 	CanvaUI.skull_banner(panel)
 
@@ -296,14 +297,25 @@ func _build_settings(root: Control) -> void:
 	CanvaUI.slider_row(panel, "note speed", 254.0, Settings.note_speed,
 			func(v: float) -> void: Settings.set_note_speed(v), 0.0, 1.0, 12.0, 0.5)
 
+	_difficulty_btn = GothUI.make_button("difficulty: normal", Vector2(342.0, 49.0), 20)
+	CanvaUI.skin_button(_difficulty_btn)
+	_difficulty_btn.anchor_left = 0.5
+	_difficulty_btn.anchor_right = 0.5
+	_difficulty_btn.offset_left = -171.0
+	_difficulty_btn.offset_right = 171.0
+	_difficulty_btn.offset_top = 296.0
+	_difficulty_btn.offset_bottom = 345.0
+	_difficulty_btn.pressed.connect(_toggle_difficulty)
+	panel.add_child(_difficulty_btn)
+
 	_fullscreen_btn = GothUI.make_button("full screen", Vector2(342.0, 49.0), 20)
 	CanvaUI.skin_button(_fullscreen_btn)
 	_fullscreen_btn.anchor_left = 0.5
 	_fullscreen_btn.anchor_right = 0.5
 	_fullscreen_btn.offset_left = -171.0
 	_fullscreen_btn.offset_right = 171.0
-	_fullscreen_btn.offset_top = 300.0
-	_fullscreen_btn.offset_bottom = 349.0
+	_fullscreen_btn.offset_top = 352.0
+	_fullscreen_btn.offset_bottom = 401.0
 	_fullscreen_btn.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_fullscreen_btn)
 
@@ -328,6 +340,11 @@ func _set_bus(value: float, bus: String) -> void:
 		Settings.set_sfx(value)
 
 
+func _toggle_difficulty() -> void:
+	Settings.set_difficulty(0 if int(Settings.difficulty) >= 1 else 1)
+	_sync_settings()
+
+
 func _toggle_fullscreen() -> void:
 	var want := not Settings.fullscreen
 	var ok := Settings.set_fullscreen(want)
@@ -342,6 +359,9 @@ func _sync_settings() -> void:
 	if _fullscreen_btn == null:
 		return
 	_fullscreen_btn.text = "full screen: on" if Settings.fullscreen else "full screen: off"
+	if _difficulty_btn != null:
+		_difficulty_btn.text = "difficulty: expert" \
+				if int(Settings.difficulty) >= 1 else "difficulty: normal"
 
 
 func _close_settings() -> void:

@@ -1,5 +1,6 @@
 extends Node
-## Persistent player settings: audio volumes and window mode.
+## Persistent player settings: audio volumes, window mode, duel speed and
+## difficulty.
 ##
 ## Applied on boot and saved to user://settings.cfg whenever they change, so the
 ## menu and the pause screen share one source of truth and the choice survives a
@@ -14,6 +15,9 @@ var fullscreen := false
 ## The level sets how long a note stays visible before the judge line, the way
 ## rhythm games do; the chart timing itself never changes.
 var note_speed := 5.0
+## Duel chart difficulty: 0 = normal, 1 = expert. Expert fills the empty
+## half-beats of each song's own grid, so the extra notes stay on the music.
+var difficulty := 0
 ## Window size to come back to when leaving fullscreen, so the window does not
 ## return at some cramped default.
 var _windowed_size := Vector2i.ZERO
@@ -31,6 +35,7 @@ func load_settings() -> void:
 		sfx = clampf(float(cfg.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("video", "fullscreen", false))
 		note_speed = clampf(float(cfg.get_value("game", "note_speed", 5.0)), 1.0, 12.0)
+		difficulty = clampi(int(cfg.get_value("game", "difficulty", 0)), 0, 1)
 	apply()
 
 
@@ -40,6 +45,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("video", "fullscreen", fullscreen)
 	cfg.set_value("game", "note_speed", note_speed)
+	cfg.set_value("game", "difficulty", difficulty)
 	cfg.save(PATH)
 
 
@@ -66,6 +72,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func set_music(value: float) -> void:
 	music = clampf(value, 0.0, 1.0)
 	apply()
+	save_settings()
+
+
+func set_difficulty(value: int) -> void:
+	difficulty = clampi(value, 0, 1)
 	save_settings()
 
 

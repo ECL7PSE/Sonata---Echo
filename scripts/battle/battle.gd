@@ -747,6 +747,7 @@ func _start_chart() -> void:
 	var beatmap_path := str(DuelData.BEATMAP_BY_SPECIES.get(species, ""))
 	var rows := _load_beatmap(beatmap_path, species)
 	_beat_sec = _estimate_beat_seconds(rows)
+	rows = _difficulty_rows(rows)
 	_build_chart_pattern(rows)
 	_build_black_pattern(rows)
 	_judged.clear()
@@ -768,9 +769,10 @@ func _start_chart() -> void:
 			+ "Music=%.1fdB SFX=%.1fdB")
 			% [species, PRE_ROLL, first_note_time,
 			MUSIC_VOLUME_DB, SFX_BUS_VOLUME_DB])
-	print(("duel chart species=%s song=%s beatmap=%s rows=%d normal=%d "
+	print(("duel chart species=%s difficulty=%s song=%s beatmap=%s rows=%d normal=%d "
 			+ "holds=%d black=%d song_length=%.3fs")
-			% [species, str(DuelData.SONG_BY_SPECIES[species]), beatmap_path,
+			% [species, "expert" if int(Settings.difficulty) >= 1 else "normal",
+			str(DuelData.SONG_BY_SPECIES[species]), beatmap_path,
 			rows.size(), _pattern.size() - _hold_count(), _hold_count(),
 			_black_pattern.size(), _song_length])
 	for note in _pattern:
@@ -827,6 +829,30 @@ func _load_beatmap(path: String, species: String) -> Array[Dictionary]:
 		return float(a["time"]) < float(b["time"]))
 	print("%s beatmap: %d valid note rows" % [species, result.size()])
 	return result
+
+
+## Expert charts double the density of the song's own grid: a note is added on
+## every empty half beat. The beat is taken from the source rows first, so the
+## added notes land on the music instead of a fabricated tempo. Gaps longer than
+## four beats stay rests, and the half beat never drops below a hittable window.
+func _difficulty_rows(rows: Array[Dictionary]) -> Array[Dictionary]:
+	if int(Settings.difficulty) < 1 or rows.size() < 2:
+		return rows
+	var half := maxf(_beat_sec * 0.5, GOOD_WINDOW + 0.02)
+	var filled: Array[Dictionary] = []
+	for i in rows.size():
+		var time := float(rows[i]["time"])
+		filled.append({"time": time})
+		if i + 1 >= rows.size():
+			break
+		var gap := float(rows[i + 1]["time"]) - time
+		if gap > _beat_sec * 4.0:
+			continue
+		var fill := time + half
+		while fill < float(rows[i + 1]["time"]) - 0.02:
+			filled.append({"time": fill})
+			fill += half
+	return filled
 
 
 func _estimate_beat_seconds(rows: Array[Dictionary]) -> float:
@@ -904,14 +930,18 @@ func _build_black_pattern(rows: Array[Dictionary]) -> void:
 	_black_pattern.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	var last_black := -BLACK_NOTE_MIN_GAP
+	# Expert leans on the heavy notes too: more of them, packed closer.
+	var expert := int(Settings.difficulty) >= 1
+	var chance := 0.60 if expert else BLACK_NOTE_CHANCE
+	var min_gap := 1.6 if expert else BLACK_NOTE_MIN_GAP
+	var last_black := -min_gap
 	for i in range(rows.size() - 1):
 		var start := float(rows[i]["time"])
 		var end := float(rows[i + 1]["time"])
 		var time := (start + end) * 0.5
 		if time <= 0.0 or time >= _song_length - 2.0 \
-				or time - last_black < BLACK_NOTE_MIN_GAP \
-				or rng.randf() >= BLACK_NOTE_CHANCE:
+				or time - last_black < min_gap \
+				or rng.randf() >= chance:
 			continue
 		var candidates: Array[int] = [0, 1, 2, 3]
 		for candidate_index in range(candidates.size() - 1, -1, -1):
