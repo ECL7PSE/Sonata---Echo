@@ -111,6 +111,8 @@ var _enemy_portrait: Node2D
 var _beat_dots: Array[Control] = []
 var _lane_glow: Array[ColorRect] = []
 var _bob := 0.0
+# Recoil kick on the enemy portrait when the player lands a note.
+var _enemy_recoil := 0.0
 var _combo := 0
 var _score := 0
 var _p_target := 1.0
@@ -1125,7 +1127,16 @@ func _process(delta: float) -> void:
 	if _player_portrait != null and is_instance_valid(_player_portrait):
 		_player_portrait.position.y = PORTRAIT_Y + sin(_bob * 2.4) * 3.0
 	if _enemy_portrait != null and is_instance_valid(_enemy_portrait):
-		_enemy_portrait.position.y = PORTRAIT_Y + sin(_bob * 2.1 + 1.3) * 3.0
+		# The enemy keeps moving on its own: a beat-synced forward jab, a slow
+		# sway, and a recoil kick whenever the player lands a note.
+		var beat_pulse := pow(1.0 - bp, 4.0)
+		_enemy_recoil = maxf(0.0, _enemy_recoil - delta * 5.0)
+		_enemy_portrait.position = Vector2(
+				PORTRAIT_X_ENEMY + sin(_bob * 1.6) * 5.0
+					- beat_pulse * 14.0 + _enemy_recoil * 12.0,
+				PORTRAIT_Y + sin(_bob * 2.1 + 1.3) * 4.0 - beat_pulse * 4.0)
+		_enemy_portrait.rotation = _slump(_enemy_portrait) \
+				+ sin(_bob * 1.9) * 0.035 - beat_pulse * 0.05
 	# The player's health bar glides toward its new value instead of snapping.
 	var k := 1.0 - exp(-delta * 9.0)
 	_p_show = lerpf(_p_show, _p_target, k)
@@ -1320,6 +1331,7 @@ func _try_hit(lane: int, key: int = 0) -> void:
 		_register_note_hit(lane, best_dt)
 		_burst(best, Color(0.5, 1.6, 0.7))
 	_lunge(_player_portrait, 1.0)
+	_enemy_recoil = 1.0
 
 
 func _register_note_hit(lane: int, delta_time: float) -> void:
