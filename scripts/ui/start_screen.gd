@@ -8,6 +8,7 @@ extends CanvasLayer
 const MAIN_SCENE := "res://scenes/Main.tscn"
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
+const Prologue := preload("res://scripts/ui/prologue.gd")
 
 const ART_DIR := CanvaUI.ART_DIR
 
@@ -196,7 +197,7 @@ func _on_menu(action: String) -> void:
 		"new", "restart":
 			SaveManager.clear_save()
 			GameState.reset()
-			_start_game()
+			_play_prologue()
 		"settings":
 			_settings.visible = true
 			_sync_settings()
@@ -212,6 +213,14 @@ func _start_game() -> void:
 	var transition: Node = get_node("/root/SceneTransition")
 	await transition.call("change_scene", MAIN_SCENE,
 			Callable(Audio, "play_dungeon_music"))
+
+
+## Plays the prologue story sequence, then starts the game when it finishes.
+## The prologue consumes its own input (ESC skips to the end) and frees itself.
+func _play_prologue() -> void:
+	var p := Prologue.new()
+	add_child(p)
+	p.finished.connect(_start_game)
 
 
 # ---------------------------------------------------------------- overlays
