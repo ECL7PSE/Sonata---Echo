@@ -134,6 +134,10 @@ var _song_started := false
 var _song_length := 0.0
 var _coin_reward := 0
 var _player_process_mode_before_victory := Node.PROCESS_MODE_INHERIT
+# Duel actors are drawn as portraits over a dimmed dungeon, so their world
+# bodies are hidden for the length of the fight and restored afterwards.
+var _player_was_visible := true
+var _enemy_was_visible := true
 var _chart_rng := RandomNumberGenerator.new()
 var _duel_bus_mix_saved := false
 var _previous_music_bus_volume_db := 0.0
@@ -207,6 +211,14 @@ func _prepare_battle() -> void:
 	_refresh_player_bar()
 	_clear_duelists()
 	_build_duelists()
+	# The camera parks on the player while the duel runs, which would freeze the
+	# dungeon sprite right in the middle of the highway. The portraits carry the
+	# fight, so the world bodies stay hidden until the duel ends.
+	_player_was_visible = _player.visible
+	_player.visible = false
+	if _enemy != null and is_instance_valid(_enemy):
+		_enemy_was_visible = _enemy.visible
+		_enemy.visible = false
 	_root.visible = true
 	_root.modulate.a = 1.0
 	var death_callable := Callable(self, "_on_player_died")
@@ -530,7 +542,8 @@ func _portrait_from(actor: Node, leans_left: bool, x: float) -> Node2D:
 	if s == null:
 		return null
 	s.position = Vector2(x, PORTRAIT_Y)
-	# Remember the resting shape so animations can always return to it.
+	# Remember the resting spot and shape so animations can always return to it.
+	s.set_meta("home_x", x)
 	s.set_meta("home_scale", s.scale)
 	s.set_meta("lean_left", leans_left)
 	s.set_meta("tint", Color.WHITE)
@@ -581,14 +594,22 @@ func _frame_image(tex: Texture2D) -> Image:
 	return tex.get_image()
 
 
+## A short punch toward the note board and back. The run is always measured from
+## the portrait's resting spot, so a lunge that starts before the previous one
+## has settled can never ratchet the duelist across the screen.
 func _lunge(which: Node2D, dirn: float) -> void:
 	if which == null or not is_instance_valid(which):
 		return
-	var x := which.position.x
+	if which.has_meta("lunge_tween"):
+		var prev = which.get_meta("lunge_tween")
+		if prev is Tween and (prev as Tween).is_valid():
+			(prev as Tween).kill()
+	var home := float(which.get_meta("home_x", which.position.x))
 	var tw := create_tween()
 	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(which, "position:x", x + dirn * 18.0, 0.07)
-	tw.tween_property(which, "position:x", x, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(which, "position:x", home + dirn * 18.0, 0.07)
+	tw.tween_property(which, "position:x", home, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	which.set_meta("lunge_tween", tw)
 
 
 ## Forward lean, in radians, that a battered duelist holds.
@@ -1769,6 +1790,10 @@ func _game_state() -> Node:
 
 func _finish_battle_at_black() -> void:
 	_root.visible = false
+	if _player != null and is_instance_valid(_player):
+		_player.visible = _player_was_visible
+	if _enemy != null and is_instance_valid(_enemy):
+		_enemy.visible = _enemy_was_visible
 	if _player != null and is_instance_valid(_player) and _player.has_signal("died") \
 			and _player.died.is_connected(_on_player_died):
 		_player.died.disconnect(_on_player_died)
