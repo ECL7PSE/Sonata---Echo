@@ -21,6 +21,7 @@ const FULL_MIN_W := 280.0
 var _root: Control
 var _music: HSlider
 var _sfx: HSlider
+var _note_speed: HSlider
 var _full: Button
 var _open := false
 
@@ -69,22 +70,25 @@ func _build() -> void:
 			func(v: float) -> void: Settings.set_music(v), -15.0)
 	_sfx = CanvaUI.slider_row(panel, "sound", 209.0, Settings.sfx,
 			func(v: float) -> void: Settings.set_sfx(v), -15.0)
+	_note_speed = CanvaUI.slider_row(panel, "note speed", 258.0,
+			Settings.note_speed,
+			func(v: float) -> void: Settings.set_note_speed(v), -15.0, 1.0, 12.0, 0.5)
 
 	_full = GothUI.make_button("", Vector2(280.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(_full, true)
-	_centre(_full, 280.0, 258.0, BTN_H)
+	_centre(_full, 280.0, 307.0, BTN_H)
 	_full.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_full)
 
 	var resume := GothUI.make_button("resume", Vector2(210.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(resume, true)
-	_centre(resume, 210.0, 318.0, BTN_H)
+	_centre(resume, 210.0, 367.0, BTN_H)
 	resume.pressed.connect(close)
 	panel.add_child(resume)
 
 	var quit := GothUI.make_button("quit to menu", Vector2(220.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(quit, true)
-	_centre(quit, 220.0, 378.0, BTN_H)
+	_centre(quit, 220.0, 427.0, BTN_H)
 	quit.pressed.connect(_quit_to_menu)
 	panel.add_child(quit)
 
@@ -112,6 +116,7 @@ func _toggle_fullscreen() -> void:
 func _sync() -> void:
 	_music.set_value_no_signal(Settings.music)
 	_sfx.set_value_no_signal(Settings.sfx)
+	_note_speed.set_value_no_signal(Settings.note_speed)
 	_set_full_label("fullscreen:on" if Settings.fullscreen else "fullscreen:off")
 
 

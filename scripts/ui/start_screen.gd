@@ -293,6 +293,8 @@ func _build_settings(root: Control) -> void:
 			_set_bus.bind("Music"))
 	CanvaUI.slider_row(panel, "sound", 205.0, _bus_linear("SFX"),
 			_set_bus.bind("SFX"))
+	CanvaUI.slider_row(panel, "note speed", 254.0, Settings.note_speed,
+			func(v: float) -> void: Settings.set_note_speed(v), 0.0, 1.0, 12.0, 0.5)
 
 	_fullscreen_btn = GothUI.make_button("full screen", Vector2(342.0, 49.0), 20)
 	CanvaUI.skin_button(_fullscreen_btn)
@@ -300,8 +302,8 @@ func _build_settings(root: Control) -> void:
 	_fullscreen_btn.anchor_right = 0.5
 	_fullscreen_btn.offset_left = -171.0
 	_fullscreen_btn.offset_right = 171.0
-	_fullscreen_btn.offset_top = 246.0
-	_fullscreen_btn.offset_bottom = 295.0
+	_fullscreen_btn.offset_top = 300.0
+	_fullscreen_btn.offset_bottom = 349.0
 	_fullscreen_btn.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_fullscreen_btn)
 

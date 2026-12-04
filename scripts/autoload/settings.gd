@@ -10,6 +10,10 @@ const PATH := "user://settings.cfg"
 var music := 1.0
 var sfx := 1.0
 var fullscreen := false
+## Note fall speed level for the rhythm duel, 1.0 (slowest) to 12.0 (fastest).
+## The level sets how long a note stays visible before the judge line, the way
+## rhythm games do; the chart timing itself never changes.
+var note_speed := 5.0
 ## Window size to come back to when leaving fullscreen, so the window does not
 ## return at some cramped default.
 var _windowed_size := Vector2i.ZERO
@@ -26,6 +30,7 @@ func load_settings() -> void:
 		music = clampf(float(cfg.get_value("audio", "music", 1.0)), 0.0, 1.0)
 		sfx = clampf(float(cfg.get_value("audio", "sfx", 1.0)), 0.0, 1.0)
 		fullscreen = bool(cfg.get_value("video", "fullscreen", false))
+		note_speed = clampf(float(cfg.get_value("game", "note_speed", 5.0)), 1.0, 12.0)
 	apply()
 
 
@@ -34,6 +39,7 @@ func save_settings() -> void:
 	cfg.set_value("audio", "music", music)
 	cfg.set_value("audio", "sfx", sfx)
 	cfg.set_value("video", "fullscreen", fullscreen)
+	cfg.set_value("game", "note_speed", note_speed)
 	cfg.save(PATH)
 
 
@@ -60,6 +66,11 @@ func _unhandled_input(event: InputEvent) -> void:
 func set_music(value: float) -> void:
 	music = clampf(value, 0.0, 1.0)
 	apply()
+	save_settings()
+
+
+func set_note_speed(value: float) -> void:
+	note_speed = clampf(value, 1.0, 12.0)
 	save_settings()
 
 

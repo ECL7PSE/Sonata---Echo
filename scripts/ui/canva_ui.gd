@@ -135,7 +135,8 @@ static func heading(panel: Control, art_path: String, fallback_text: String,
 ## music-note knob. `cy` is the row's vertical centre inside the panel;
 ## `dx` slides the whole row sideways to centre it in a wider panel.
 static func slider_row(panel: Control, text: String, cy: float, value: float,
-		on_change: Callable, dx := 0.0) -> HSlider:
+		on_change: Callable, dx := 0.0, min_value := 0.0, max_value := 1.0,
+		step := 0.05) -> HSlider:
 	var label := GothUI.label(text, 20, TEAL)
 	label.add_theme_constant_override("shadow_offset_x", 0)
 	label.add_theme_constant_override("shadow_offset_y", 0)
@@ -148,9 +149,9 @@ static func slider_row(panel: Control, text: String, cy: float, value: float,
 	panel.add_child(label)
 
 	var slider := HSlider.new()
-	slider.min_value = 0.0
-	slider.max_value = 1.0
-	slider.step = 0.05
+	slider.min_value = min_value
+	slider.max_value = max_value
+	slider.step = step
 	slider.value = value
 	slider.offset_left = 261.0 + dx
 	slider.offset_right = 630.0 + dx

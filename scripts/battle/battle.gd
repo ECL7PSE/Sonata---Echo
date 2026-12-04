@@ -111,6 +111,8 @@ var _enemy_portrait: Node2D
 var _beat_dots: Array[Control] = []
 var _lane_glow: Array[ColorRect] = []
 var _bob := 0.0
+# Note fall speed for this duel, from the player's note-speed setting.
+var _speed := SPEED
 # Recoil kick on the enemy portrait when the player lands a note.
 var _enemy_recoil := 0.0
 var _combo := 0
@@ -724,8 +726,19 @@ func _stop_music() -> void:
 		audio.call("duck_music", false)
 
 
+## Rhythm-game note speed: the setting is a level, and the level fixes how long
+## a note stays on screen before the judge line (approach time) over the fixed
+## field height. Level 5 keeps the shipped feel; higher falls faster. Chart
+## timing is untouched, so only the visuals change.
+func _note_speed_px() -> float:
+	var level := maxf(float(Settings.note_speed), 1.0)
+	var approach := clampf(4.5 / level, 0.28, 2.6)
+	return (JUDGE_Y - TRACK_TOP) / approach
+
+
 func _start_chart() -> void:
 	_song_started = false
+	_speed = _note_speed_px()
 	if not _start_music():
 		call_deferred("_end", &"aborted")
 		return
@@ -1179,7 +1192,7 @@ func _update_notes() -> void:
 			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, JUDGE_Y - NOTE_SIZE * 0.5)
 			n.visible = true
 		else:
-			var y := JUDGE_Y - (_note_time(i) - visual_time) * SPEED
+			var y := JUDGE_Y - (_note_time(i) - visual_time) * _speed
 			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, y - NOTE_SIZE * 0.5)
 			n.visible = y > TRACK_TOP - 8.0 and y < JUDGE_Y + NOTE_SIZE \
 					and (not _judged[i] or broken)
@@ -1192,10 +1205,10 @@ func _layout_hold(i: int, n: Control) -> void:
 		return
 	var visual_time := _chart_time - CHART_SYNC_OFFSET
 	var duration := float(_pattern[i]["hold_seconds"])
-	var h := duration * SPEED
+	var h := duration * _speed
 	if i == _hold_note:
 		var tail_t: float = _note_time(i) + duration
-		h = maxf(0.0, (tail_t - visual_time) * SPEED)
+		h = maxf(0.0, (tail_t - visual_time) * _speed)
 	var x := NOTE_SIZE * 0.5 - 13.0
 	var head_y: float = n.position.y + NOTE_SIZE * 0.5
 	h = minf(h, maxf(0.0, head_y - TRACK_TOP))
@@ -1231,7 +1244,7 @@ func _update_black_notes() -> void:
 			note.visible = false
 			continue
 		var lane: int = int(_black_pattern[i]["lane"])
-		var y := JUDGE_Y - (float(_black_pattern[i]["time"]) - visual_time) * SPEED
+		var y := JUDGE_Y - (float(_black_pattern[i]["time"]) - visual_time) * _speed
 		note.position = Vector2(LANE_CENTER[lane] - note.size.x * 0.5,
 				y - note.size.y * 0.5)
 		note.visible = y > TRACK_TOP - note.size.y and y < JUDGE_Y + note.size.y
