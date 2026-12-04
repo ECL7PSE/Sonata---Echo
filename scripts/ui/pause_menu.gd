@@ -13,7 +13,7 @@ const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
 
 const TITLE_ART := "res://Assets/UI/paused_title.png"
-const PANEL_SIZE := Vector2(760.0, 480.0)
+const PANEL_SIZE := Vector2(760.0, 524.0)
 const BTN_H := 44.0
 const BTN_FONT := 20
 const FULL_MIN_W := 280.0
@@ -77,25 +77,33 @@ func _build() -> void:
 
 	_difficulty = GothUI.make_button("", Vector2(280.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(_difficulty, true)
-	_centre(_difficulty, 280.0, 262.0, BTN_H)
+	_centre(_difficulty, 280.0, 266.0, BTN_H)
 	_difficulty.pressed.connect(_toggle_difficulty)
 	panel.add_child(_difficulty)
 
 	_full = GothUI.make_button("", Vector2(280.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(_full, true)
-	_centre(_full, 280.0, 312.0, BTN_H)
+	_centre(_full, 280.0, 316.0, BTN_H)
 	_full.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_full)
 
+	# Touch players have no inventory key, so the pause menu carries it. The
+	# inventory draws under this menu (layer 10 vs 30), so this closes first.
+	var inventory := GothUI.make_button("inventory", Vector2(280.0, BTN_H), BTN_FONT)
+	CanvaUI.skin_button(inventory, true)
+	_centre(inventory, 280.0, 366.0, BTN_H)
+	inventory.pressed.connect(_open_inventory)
+	panel.add_child(inventory)
+
 	var resume := GothUI.make_button("resume", Vector2(210.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(resume, true)
-	_centre(resume, 210.0, 366.0, BTN_H)
+	_centre(resume, 210.0, 414.0, BTN_H)
 	resume.pressed.connect(close)
 	panel.add_child(resume)
 
 	var quit := GothUI.make_button("quit to menu", Vector2(220.0, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(quit, true)
-	_centre(quit, 220.0, 420.0, BTN_H)
+	_centre(quit, 220.0, 462.0, BTN_H)
 	quit.pressed.connect(_quit_to_menu)
 	panel.add_child(quit)
 
@@ -123,6 +131,19 @@ func _toggle_fullscreen() -> void:
 	# embedded game view cannot own its window); the tooltip explains the limit.
 	_full.tooltip_text = "" if ok else \
 		"Fullscreen is unavailable in the editor preview. Run the game in its own window."
+
+
+## Hands the screen to the inventory: this menu closes first so the panel
+## (lower CanvasLayer) is visible, then the inventory pauses the tree itself.
+## InventoryUI is a scene node in the dungeon, not an autoload.
+func _open_inventory() -> void:
+	_close_quiet()
+	var scene := get_tree().current_scene
+	var items: Node = scene.get_node_or_null("InventoryUI") if scene != null else null
+	if items == null:
+		items = get_node_or_null("/root/InventoryUI")
+	if items != null:
+		items.call("open")
 
 
 func _sync() -> void:
