@@ -120,13 +120,14 @@ var _score := 0
 var _p_target := 1.0
 var _p_show := 1.0
 var _art_cache: Dictionary = {}
-# Active long note; cross-lane taps never cancel it.
-var _hold_note := -1
-var _hold_key := 0
-var _hold_start_time := 0.0
-var _hold_tick_index := 0
-var _hold_last_tick_sfx_time := -1.0e20
-var _hold_delta_time := 0.0
+# Active long notes, one slot per lane: the charts allow a few holds at once,
+# and cross-lane taps never cancel them.
+var _hold_note: Array[int] = [-1, -1, -1, -1]
+var _hold_key: Array[int] = [0, 0, 0, 0]
+var _hold_start_time: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _hold_tick_index: Array[int] = [0, 0, 0, 0]
+var _hold_last_tick_sfx_time: Array[float] = [-1.0e20, -1.0e20, -1.0e20, -1.0e20]
+var _hold_delta_time: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _chart_time := -PRE_ROLL
 var _lead_started_usec := 0
 var _song_started := false
@@ -1219,12 +1220,12 @@ func _update_notes() -> void:
 			continue
 		var t: int = int(_pattern[i]["lane"])
 		var broken := bool(_pattern[i].get("broken", false))
-		if _judged[i] and i != _hold_note \
+		if _judged[i] and not _is_held(i) \
 				and (not broken or visual_time > _note_time(i)
 				+ float(_pattern[i].get("hold_seconds", 0.0)) + 0.5):
 			n.visible = false
 			continue
-		if i == _hold_note:
+		if _is_held(i):
 			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, JUDGE_Y - NOTE_SIZE * 0.5)
 			n.visible = true
 		else:
@@ -1242,7 +1243,7 @@ func _layout_hold(i: int, n: Control) -> void:
 	var visual_time := _chart_time - CHART_SYNC_OFFSET
 	var duration := float(_pattern[i]["hold_seconds"])
 	var h := duration * _speed
-	if i == _hold_note:
+	if _is_held(i):
 		var tail_t: float = _note_time(i) + duration
 		h = maxf(0.0, (tail_t - visual_time) * _speed)
 	var x := NOTE_SIZE * 0.5 - 13.0
@@ -1253,7 +1254,7 @@ func _layout_hold(i: int, n: Control) -> void:
 	body.visible = n.visible
 	if bool(_pattern[i].get("broken", false)):
 		body.color = Color(0.32, 0.34, 0.38, 0.72)
-	elif i == _hold_note:
+	elif _is_held(i):
 		var rail_color: Color = ROW_COLORS[int(_pattern[i]["lane"])]
 		body.color = Color(minf(rail_color.r * 1.45, 1.0),
 				minf(rail_color.g * 1.45, 1.0),
@@ -1309,15 +1310,20 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_try_hit(lane, event.physical_keycode)
 			return
-		if not event.pressed and _hold_note >= 0 and _hold_key == event.physical_keycode:
-			get_viewport().set_input_as_handled()
-			var tail := _note_time(_hold_note) \
-					+ float(_pattern[_hold_note]["hold_seconds"])
-			if _chart_time + INPUT_OFFSET >= tail - HOLD_END_WINDOW:
-				_complete_hold()
-			else:
-				_break_hold()
-			return
+		if not event.pressed:
+			for held in LANES:
+				if _hold_note[held] < 0 \
+						or _hold_key[held] != event.physical_keycode:
+					continue
+				get_viewport().set_input_as_handled()
+				var i := _hold_note[held]
+				var tail := _note_time(i) \
+						+ float(_pattern[i]["hold_seconds"])
+				if _chart_time + INPUT_OFFSET >= tail - HOLD_END_WINDOW:
+					_complete_hold(held)
+				else:
+					_break_hold(held)
+				return
 	if event.is_action_pressed("ui_accept"):
 		get_viewport().set_input_as_handled()
 		_try_hit(ATTACK, event.physical_keycode)
@@ -1351,9 +1357,9 @@ func _try_hit(lane: int, key: int = 0) -> void:
 	for i in _pattern.size():
 		if _judged[i] or int(_pattern[i]["lane"]) != lane:
 			continue
-		# Starting a second hold while one is running would orphan the first,
-		# which then vanishes without ever being completed. One at a time.
-		if _hold_note >= 0 and _pattern[i].has("hold_seconds"):
+		# A lane can only carry one running hold at a time; the head of a second
+		# one would orphan the first, so it waits for its own lane to clear.
+		if _hold_note[lane] >= 0 and _pattern[i].has("hold_seconds"):
 			continue
 		var dt := absf(hit_time - _note_time(i))
 		if dt <= win and dt < best_dt:
@@ -1364,12 +1370,12 @@ func _try_hit(lane: int, key: int = 0) -> void:
 
 	_judged[best] = true
 	if _pattern[best].has("hold_seconds"):
-		_hold_note = best
-		_hold_key = key
-		_hold_start_time = _note_time(best)
-		_hold_tick_index = 0
-		_hold_last_tick_sfx_time = -1.0e20
-		_hold_delta_time = best_dt
+		_hold_note[lane] = best
+		_hold_key[lane] = key
+		_hold_start_time[lane] = _note_time(best)
+		_hold_tick_index[lane] = 0
+		_hold_last_tick_sfx_time[lane] = -1.0e20
+		_hold_delta_time[lane] = best_dt
 		_play_sfx(SFX_HIT[lane], HIT_SFX_VOLUME_DB)
 	else:
 		_register_note_hit(lane, best_dt)
@@ -1400,49 +1406,62 @@ func _refresh_combo() -> void:
 	_combo_label.text = "COMBO x%d    SCORE %d" % [_combo, _score]
 
 
+func _is_held(index: int) -> bool:
+	for lane in LANES:
+		if _hold_note[lane] == index:
+			return true
+	return false
+
+
 func _clear_hold() -> void:
-	_hold_note = -1
-	_hold_key = 0
-	_hold_delta_time = 0.0
+	for lane in LANES:
+		_clear_hold_lane(lane)
+
+
+func _clear_hold_lane(lane: int) -> void:
+	_hold_note[lane] = -1
+	_hold_key[lane] = 0
+	_hold_delta_time[lane] = 0.0
 
 
 func _tick_hold() -> void:
-	if _hold_note < 0:
-		return
-	var tail := _note_time(_hold_note) \
-			+ float(_pattern[_hold_note]["hold_seconds"])
-	if Input.is_physical_key_pressed(_hold_key):
-		var ticks := int(floor(maxf(_chart_time - _hold_start_time, 0.0)
-				/ HOLD_TICK_INTERVAL))
-		if ticks > _hold_tick_index:
-			_score += (ticks - _hold_tick_index) * HOLD_TICK_SCORE
-			_hold_tick_index = ticks
-			if _chart_time - _hold_last_tick_sfx_time >= HOLD_TICK_SFX_MIN_INTERVAL:
-				_play_sfx(SFX_PERFECT, HOLD_TICK_VOLUME_DB)
-				_hold_last_tick_sfx_time = _chart_time
-			_refresh_combo()
-		if _chart_time + INPUT_OFFSET >= tail:
-			_complete_hold()
-	elif _chart_time + INPUT_OFFSET > tail + HOLD_END_WINDOW:
-		_break_hold()
+	for lane in LANES:
+		var i := _hold_note[lane]
+		if i < 0:
+			continue
+		var tail := _note_time(i) + float(_pattern[i]["hold_seconds"])
+		if Input.is_physical_key_pressed(_hold_key[lane]):
+			var ticks := int(floor(maxf(_chart_time - _hold_start_time[lane], 0.0)
+					/ HOLD_TICK_INTERVAL))
+			if ticks > _hold_tick_index[lane]:
+				_score += (ticks - _hold_tick_index[lane]) * HOLD_TICK_SCORE
+				_hold_tick_index[lane] = ticks
+				if _chart_time - _hold_last_tick_sfx_time[lane] \
+						>= HOLD_TICK_SFX_MIN_INTERVAL:
+					_play_sfx(SFX_PERFECT, HOLD_TICK_VOLUME_DB)
+					_hold_last_tick_sfx_time[lane] = _chart_time
+				_refresh_combo()
+			if _chart_time + INPUT_OFFSET >= tail:
+				_complete_hold(lane)
+		elif _chart_time + INPUT_OFFSET > tail + HOLD_END_WINDOW:
+			_break_hold(lane)
 
 
-func _complete_hold() -> void:
-	if _hold_note < 0:
+func _complete_hold(lane: int) -> void:
+	var i := _hold_note[lane]
+	if i < 0:
 		return
-	var i := _hold_note
-	var lane: int = int(_pattern[i]["lane"])
-	var timing := _hold_delta_time
+	var timing := _hold_delta_time[lane]
 	_register_note_hit(lane, timing)
 	_pop_feedback("HOLD", CYAN)
 	_burst(i, Color(0.5, 1.6, 0.7))
-	_clear_hold()
+	_clear_hold_lane(lane)
 
 
-func _break_hold() -> void:
-	if _hold_note < 0:
+func _break_hold(lane: int) -> void:
+	var i := _hold_note[lane]
+	if i < 0:
 		return
-	var i := _hold_note
 	_pattern[i]["broken"] = true
 	var body := _notes[i].get_node_or_null("HoldBody") as ColorRect
 	var cap := _notes[i].get_node_or_null("HoldCap") as ColorRect
@@ -1455,14 +1474,14 @@ func _break_hold() -> void:
 	_play_sfx(SFX_MISS, HOLD_BREAK_SFX_VOLUME_DB)
 	_pop_feedback("MISS", Color("#ff7b7b"))
 	_refresh_combo()
-	_clear_hold()
+	_clear_hold_lane(lane)
 
 
 func _tick_missed_notes() -> void:
 	var hit_time := _chart_time + INPUT_OFFSET
 	var missed := false
 	for i in _pattern.size():
-		if _judged[i] or i == _hold_note \
+		if _judged[i] or _is_held(i) \
 				or hit_time <= _note_time(i) + GOOD_WINDOW:
 			continue
 		_judged[i] = true
