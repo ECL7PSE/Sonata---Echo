@@ -22,6 +22,7 @@ const FORCE_EMPTY_ROOM := ""
 
 var _fails: Array[String] = []
 var _builder: Node2D
+var _check_finished := false
 
 
 ## Every rule the enemy spawns have to obey, checked against the markers the
@@ -99,11 +100,11 @@ func _check_enemy_spawns(builder: Node2D, grid: Array) -> void:
 						% [room_name, cell, SPAWNER.SPAWN_CLEARANCE_PX])
 		print("  %-11s %-12s %d/%d" % [room_name, key, cells.size(), target])
 
-	for want in ["RAT", "SLIME", "BAT", "MUSHROOM", "FLYING_EYE", "GOBLIN",
-			"SKELETON"]:
+	for want in ["SLIME", "RAT", "BAT", "FLYING_EYE", "GOBLIN", "GHOST",
+			"MIMIC", "LICH_KING"]:
 		if not seen_species.has(want):
 			_fail("no room spawns a %s" % want)
-	print("  species seen : %d/7 (mimic lands in 3B-2b)"
+	print("  species seen : %d/8"
 			% seen_species.size())
 
 
@@ -221,7 +222,6 @@ func _initialize() -> void:
 	for p in problems:
 		_fails.append(str(p))
 
-	_check_removed_hallway(builder, grid)
 	_check_enemy_spawns(builder, grid)
 	_print_map(builder, grid)
 
@@ -723,26 +723,31 @@ func _check_shaft_width(builder: Node2D, grid: Array) -> void:
 		_fails.append(b)
 
 
-## The five original rooms and four original corridors are the collision the
-## whole game already balances around, and they must not move.
+## The nine current rooms and eight corridors are the layout the game balances
+## around, and they must not move.
 ##
-## This asserts the OLD rectangles are still walkable in the NEW grid rather
-## than comparing totals. Totals cannot prove this: the map grew from 43x31 to
-## 43x43, so the wall and rim counts are EXPECTED to rise. What must hold is that
-## no cell that was walkable before has stopped being walkable. Every other
-## number in this file is allowed to change.
+## This asserts the current rectangles remain walkable and unchanged rather
+## than comparing totals, which cannot detect individual room or corridor moves.
 const BASE_ROOMS := {
-	"cistern": Rect2i(4, 5, 11, 8),
-	"crypt": Rect2i(18, 5, 10, 8),
-	"forge": Rect2i(33, 5, 8, 8),
-	"hall": Rect2i(4, 21, 12, 8),
-	"vault": Rect2i(22, 21, 12, 8),
+	"hall": Rect2i(2, 2, 10, 8),
+	"cistern": Rect2i(16, 2, 10, 8),
+	"crypt": Rect2i(30, 2, 10, 8),
+	"eye_well": Rect2i(2, 14, 10, 8),
+	"vault": Rect2i(16, 14, 10, 8),
+	"forge": Rect2i(30, 14, 10, 8),
+	"goblin_den": Rect2i(2, 26, 10, 8),
+	"mimic_den": Rect2i(16, 26, 10, 8),
+	"bone_hall": Rect2i(11, 38, 20, 12),
 }
 const BASE_CORRIDORS := [
-	Rect2i(14, 8, 4, 3),
-	Rect2i(27, 8, 6, 3),
-	Rect2i(8, 13, 3, 8),
-	Rect2i(16, 24, 6, 3),
+	Rect2i(12, 4, 4, 3),
+	Rect2i(26, 4, 4, 3),
+	Rect2i(33, 10, 3, 4),
+	Rect2i(26, 16, 4, 3),
+	Rect2i(12, 16, 4, 3),
+	Rect2i(5, 22, 3, 4),
+	Rect2i(12, 28, 4, 3),
+	Rect2i(19, 34, 3, 4),
 ]
 
 
@@ -780,26 +785,6 @@ func _check_base_collision(builder: Node2D, grid: Array) -> void:
 		else "%d PROBLEM(S)" % missing.size()])
 	for m in missing:
 		_fails.append("base collision changed - " + m)
-
-
-## The forge-to-vault hallway was removed on purpose. It must stay removed: any
-## floor or trap left in that rectangle means a partial deletion.
-func _check_removed_hallway(builder: Node2D, grid: Array) -> void:
-	var gone := Rect2i(33, 13, 3, 8)
-	var leftover: Array[String] = []
-	for y in range(gone.position.y, gone.end.y):
-		for x in range(gone.position.x, gone.end.x):
-			if _walkable(grid, Vector2i(x, y)):
-				leftover.append("floor at (%d,%d)" % [x, y])
-	for c in builder.TRAPS:
-		if gone.has_point(c):
-			leftover.append("a trap at %s" % c)
-			break
-	if leftover.is_empty():
-		print("removed hallway: %s is clear" % gone)
-	else:
-		for s in leftover:
-			_fails.append("removed hallway still has " + s)
 
 
 ## Every torch must be off the corridors. The generated positions are the ones the
@@ -940,10 +925,15 @@ func _luminance(img: Image) -> float:
 ## dungeon would silently build nothing, and the check would pass on an empty
 ## scene. _process only runs once the tree is actually live.
 func _process(_delta: float) -> bool:
+	if _check_finished:
+		return true
+	_check_finished = true
 	_check_live_scene(_builder)
 	# After the live scene: the mimic checks read the nodes that were really
 	# placed, not a plan.
 	_check_mimic_placement(_builder, _grid)
+	_builder.free()
+	await process_frame
 	print("")
 	print("assertions     : %d" % _checks)
 	if _fails.is_empty():
@@ -1032,10 +1022,8 @@ func _check_live_scene(builder: Node2D) -> void:
 	var want := {"chest": builder.CHESTS.size(), "pot": builder.POTS.size(),
 		"crate": builder.CRATES.size(), "trap": builder.TRAPS.size(),
 		# Torches are generated rather than listed, so the declared count comes
-		# from the same function that places them. The two shaft lights are placed
-		# by a separate pass and are NOT in that list, so they are added here -
-		# otherwise the scene legitimately holds two more torch nodes than
-		# _build_torches reports and the count check fails for the wrong reason.
+		# from the same function that places them. SHAFT_LIGHTS is an empty
+		# compatibility list because the shaft room was removed.
 		"torch": builder._build_torches(grid).size() + builder.SHAFT_LIGHTS.size()}
 	for key in want.keys():
 		if int(counts[key]) != int(want[key]):

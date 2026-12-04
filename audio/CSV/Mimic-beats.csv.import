@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://jjjvudpexrqx"
+
+[deps]
+
+files=["res://audio/CSV/Mimic-beats.bar.translation", "res://audio/CSV/Mimic-beats.beat.translation", "res://audio/CSV/Mimic-beats.seconds.translation", "res://audio/CSV/Mimic-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Mimic-beats.csv"
+dest_files=["res://audio/CSV/Mimic-beats.bar.translation", "res://audio/CSV/Mimic-beats.beat.translation", "res://audio/CSV/Mimic-beats.seconds.translation", "res://audio/CSV/Mimic-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

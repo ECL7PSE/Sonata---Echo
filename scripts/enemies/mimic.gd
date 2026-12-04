@@ -55,7 +55,6 @@ func dormant_reset() -> void:
 	chain = Chain.DORMANT
 	_has_burst = false
 	_dead_handled = false
-	_coins_dropped = false
 	_shake_left = 0.0
 	_scale_tween = null
 	sprite.modulate = Color(1, 1, 1, 1)
@@ -91,37 +90,6 @@ func _apply_dormant_profile() -> void:
 	interaction_shape.shape = wake_shape
 	interaction_shape.position = Vector2.ZERO
 	_play("dormant")
-
-
-## Phases during which the mimic cannot be hurt at all.
-##
-## SETTLE is deliberately NOT in this list. The brief is invulnerable from the
-## trigger until TRANSFORM finishes, and damage accepted from SETTLE onward -
-## so SETTLE is the first moment a player can actually land a hit on the thing
-## they just woke up. Gating the whole chain off until AWAKE made the mimic
-## briefly unkillable during a phase it is plainly visible and stationary.
-const ARMED_CHAINS: Array[int] = [Chain.DORMANT, Chain.OPENING, Chain.HOLD,
-		Chain.TRANSFORM]
-
-
-## True whenever the mimic must ignore damage.
-##
-## Overriding the PREDICATE rather than setting a huge invincibility timer means
-## "can this be hurt" is one honest question with one answer, and a damage number
-## is never spent on a phase that cannot be interrupted.
-func is_invulnerable() -> bool:
-	if state == State.DEAD:
-		return true
-	if ARMED_CHAINS.has(chain):
-		return true
-	return super.is_invulnerable()
-
-
-## No floating numbers while it is only a chest.
-func _spawn_damage_number(_amount: int, _source: Vector2) -> void:
-	if ARMED_CHAINS.has(chain):
-		return
-	super._spawn_damage_number(_amount, _source)
 
 
 ## Room triggers must NOT start a dormant mimic. Activating is how the rest of the

@@ -16,6 +16,8 @@ var is_open := false
 var _sprite: AnimatedSprite2D
 var _body: StaticBody2D
 var _collision: CollisionShape2D
+var _open_tween: Tween
+var _open_generation := 0
 
 
 func _ready() -> void:
@@ -100,7 +102,12 @@ func _build_collision() -> void:
 
 
 func close_gate() -> void:
+	_open_generation += 1
+	if _open_tween != null and _open_tween.is_running():
+		_open_tween.kill()
+	_open_tween = null
 	is_open = false
+	_sprite.modulate = Color.WHITE
 	_sprite.play("closed")
 	_sprite.frame = 0
 	_collision.disabled = false
@@ -112,15 +119,14 @@ func open_gate() -> void:
 	if is_open:
 		return
 	is_open = true
+	_open_generation += 1
+	var generation := _open_generation
 	_collision.disabled = true
 	_sprite.play("open")
 	print("GATE open direction=", direction, " position=", global_position)
 	await _sprite.animation_finished
-	if not is_instance_valid(self):
+	if generation != _open_generation or not is_instance_valid(self):
 		return
 	_sprite.frame = _sprite.sprite_frames.get_frame_count("open") - 1
-	var fade := create_tween()
-	fade.tween_property(_sprite, "modulate:a", 0.0, FADE_DURATION)
-	await fade.finished
-	if is_instance_valid(self):
-		queue_free()
+	_open_tween = create_tween()
+	_open_tween.tween_property(_sprite, "modulate:a", 0.0, FADE_DURATION)

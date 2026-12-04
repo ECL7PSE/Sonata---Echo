@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bkopd42grynk1"
+
+[deps]
+
+files=["res://audio/CSV/Ghost-beats.bar.translation", "res://audio/CSV/Ghost-beats.beat.translation", "res://audio/CSV/Ghost-beats.seconds.translation", "res://audio/CSV/Ghost-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Ghost-beats.csv"
+dest_files=["res://audio/CSV/Ghost-beats.bar.translation", "res://audio/CSV/Ghost-beats.beat.translation", "res://audio/CSV/Ghost-beats.seconds.translation", "res://audio/CSV/Ghost-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

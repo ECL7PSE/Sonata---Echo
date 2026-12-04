@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dohxn40nmwb7"
+
+[deps]
+
+files=["res://audio/CSV/Flying Eye-beats.bar.translation", "res://audio/CSV/Flying Eye-beats.beat.translation", "res://audio/CSV/Flying Eye-beats.seconds.translation", "res://audio/CSV/Flying Eye-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Flying Eye-beats.csv"
+dest_files=["res://audio/CSV/Flying Eye-beats.bar.translation", "res://audio/CSV/Flying Eye-beats.beat.translation", "res://audio/CSV/Flying Eye-beats.seconds.translation", "res://audio/CSV/Flying Eye-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -26,7 +26,6 @@ func _ready() -> void:
 	load_save()
 
 
-var _bench: Node = null
 var _map: Node = null
 var _applied_scene := ""
 var _hooked_player: Node = null
@@ -149,6 +148,7 @@ func save_run(player: Node) -> void:
 	cfg.set_value("run", "pos", pos)
 	cfg.set_value("run", "scene", scene)
 	cfg.set_value("run", "coins", GameState.coins)
+	cfg.set_value("run", "gems_collected", GameState.gems_collected)
 	cfg.set_value("run", "upgrades", GameState.upgrades)
 	cfg.set_value("run", "echoes_owned", GameState.echoes_owned)
 	cfg.set_value("run", "echoes_equipped", GameState.echoes_equipped)
@@ -178,6 +178,8 @@ func load_save() -> void:
 	pos = cfg.get_value("run", "pos", Vector2.ZERO)
 	scene = str(cfg.get_value("run", "scene", "res://scenes/Main.tscn"))
 	GameState.coins = int(cfg.get_value("run", "coins", 0))
+	GameState.gems_collected = _strings(
+			cfg.get_value("run", "gems_collected", []))
 	var up = cfg.get_value("run", "upgrades", {})
 	if up is Dictionary:
 		for k in ["hp", "atk", "spd"]:
@@ -193,6 +195,7 @@ func load_save() -> void:
 	shade_scene = str(cfg.get_value("run", "shade_scene", ""))
 	shade_pos = cfg.get_value("run", "shade_pos", Vector2.ZERO)
 	GameState.echoes_changed.emit()
+	GameState.gems_changed.emit()
 
 
 ## Typed copy of an untyped value read back from a ConfigFile.

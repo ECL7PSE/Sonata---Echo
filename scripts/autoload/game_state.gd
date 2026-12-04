@@ -8,9 +8,13 @@ extends Node
 
 signal coins_changed(current: int)
 signal upgrades_changed(upgrades: Dictionary)
+signal gems_changed
+signal reward_toast_requested(text: String)
 
 ## How many coins the player is carrying. Coins are deliberately KEPT across death.
 var coins := 0
+## Species keys collected during this run, in their fixed socket order.
+var gems_collected: Array[String] = []
 ## Which door was taken on the way down: "", "combat", "hoard" or "rest".
 ## The next floor reads it and clears it again.
 var floor_choice := ""
@@ -243,6 +247,24 @@ func add_coins(amount: int) -> int:
 	return coins
 
 
+func add_gem(species: String) -> bool:
+	if species not in ["SLIME", "RAT", "BAT", "FLYING_EYE", "GOBLIN",
+			"GHOST", "MIMIC", "BOSS"] or species in gems_collected:
+		return false
+	gems_collected.append(species)
+	gems_changed.emit()
+	return true
+
+
+func has_gem(species: String) -> bool:
+	return species in gems_collected
+
+
+func request_reward_toast(text: String) -> void:
+	if not text.is_empty():
+		reward_toast_requested.emit(text)
+
+
 ## Spends coins if there are enough. Returns false and changes nothing otherwise.
 func spend_coins(amount: int) -> bool:
 	if coins < amount:
@@ -270,6 +292,7 @@ func set_upgrade(key: String, level: int) -> void:
 ## echoes are kept.
 func reset() -> void:
 	coins = 0
+	gems_collected.clear()
 	depth = 1
 	run_seed = 0
 	explored.clear()
@@ -277,3 +300,4 @@ func reset() -> void:
 	coin_value = 1
 	pending_save = false
 	coins_changed.emit(coins)
+	gems_changed.emit()

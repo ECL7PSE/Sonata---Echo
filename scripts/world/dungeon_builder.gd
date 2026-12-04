@@ -283,6 +283,8 @@ const ROOMS := {
 	"bone_hall": ROOM_BONE,
 }
 const ROOM_START := ROOM_HALL
+## Legacy layout check compatibility; the shaft room has been removed.
+const SHAFT_LIGHTS: Array[Vector2i] = []
 
 # Corridors occupy the fixed gap between rooms and are centered on their
 # entrances; each is CORRIDOR_LENGTH long and CORRIDOR_WIDTH cells wide.
@@ -385,12 +387,12 @@ func _build_torches(grid: Array) -> Array[Vector2i]:
 ## room rect can still be the corridor's throat. A torch there would light a
 ## doorway and pinch the passage the player has to walk through.
 func _torch_ok(grid: Array, cell: Vector2i) -> bool:
-	for room_name in SPAWNER.ROOM_MONSTER:
-		var centre := _room_centre(ROOMS[room_name])
-		if absi(cell.x - centre.x) <= 1 \
-				and absi(cell.y - centre.y) <= 1:
-			return false
-	for room_name in SPAWNER.MIMIC_DENS:
+	# Never place a torch on an occupied room's centre: it would sit on the
+	# enemy or the dormant mimic. Every room except the safe route (hall) is
+	# occupied: a regular enemy, the dormant mimic, or the boss.
+	for room_name in ROOMS:
+		if room_name == "hall":
+			continue
 		var centre := _room_centre(ROOMS[room_name])
 		if absi(cell.x - centre.x) <= 1 \
 				and absi(cell.y - centre.y) <= 1:
@@ -441,18 +443,15 @@ const CHEST_GOBLIN_DEN := Vector2i(
 const CHEST_MIMIC_DEN := Vector2i(
 		ROOM_X_MIDDLE + int(ROOM_WIDTH / 2.0) + CHEST_OFFSET.x,
 		ROOM_Y_BOTTOM + int(ROOM_HEIGHT / 2.0) + CHEST_OFFSET.y)
-const BOSS_CHEST_MARGIN := 4
-const FINAL_CHEST := Vector2i(BOSS_ROOM_X + BOSS_ROOM_WIDTH - BOSS_CHEST_MARGIN,
-		BOSS_ROOM_Y + int(BOSS_ROOM_HEIGHT / 2.0))
+# One chest per reward room plus one in the spawn hall; loot behavior is unchanged.
+# The boss room no longer has a chest: the "E to fight" prompt is its only interaction.
 const CHEST_BY_ROOM := {
 	"crypt": CHEST_CRYPT,
 	"forge": CHEST_FORGE,
 	"vault": CHEST_VAULT,
 	"goblin_den": CHEST_GOBLIN_DEN,
 	"mimic_den": CHEST_MIMIC_DEN,
-	"bone_hall": FINAL_CHEST,
 }
-# One chest per reward room plus one in the spawn hall; loot behavior is unchanged.
 const CHESTS: Array[Vector2i] = [
 	CHEST_HALL,
 	CHEST_CRYPT,
@@ -461,7 +460,6 @@ const CHESTS: Array[Vector2i] = [
 	# eye_well stays the empty reward room.
 	CHEST_GOBLIN_DEN,
 	CHEST_MIMIC_DEN,
-	FINAL_CHEST,
 ]
 const POTS: Array[Vector2i] = [
 	Vector2i(ROOM_X_MIDDLE + 2, ROOM_Y_TOP + 2),
@@ -485,7 +483,7 @@ const TRAPS: Array[Vector2i] = [
 	Vector2i(ROOM_X_MIDDLE + 6, ROOM_Y_TOP + 5), # cistern
 	Vector2i(ROOM_X_RIGHT + 2, ROOM_Y_TOP + 5),
 	Vector2i(ROOM_X_RIGHT + 3, ROOM_Y_TOP + 5),
-	Vector2i(ROOM_X_RIGHT + 2, ROOM_Y_TOP + 6), # crypt
+	Vector2i(ROOM_X_RIGHT + 8, ROOM_Y_TOP + 4), # crypt, clear of the north passage
 	Vector2i(ROOM_X_MIDDLE + 2, ROOM_Y_MIDDLE + 5),
 	Vector2i(ROOM_X_MIDDLE + 3, ROOM_Y_MIDDLE + 5), # vault
 	Vector2i(ROOM_X_LEFT + 2, ROOM_Y_MIDDLE + 2),
@@ -509,6 +507,7 @@ var _choice := ""
 ## has the same cursed chest and the next floor moves it.
 var _cursed_cell := Vector2i(-1, -1)
 var _defeated_enemies := 0
+var _boss_defeated := false
 var _final_checkpoint_active := false
 var _active_bench: Node2D = null
 var _active_merchant: Node2D = null
@@ -655,7 +654,9 @@ func _gate_direction(corridor: Rect2i) -> String:
 
 
 func _open_gate_after_room(room_name: String) -> void:
-	var gate: Node = _gates.get(room_name)
+	# The final room has no onward corridor; reuse its entrance as the way back.
+	var gate_room := "mimic_den" if room_name == SPAWNER.BOSS_ROOM else room_name
+	var gate: Node = _gates.get(gate_room)
 	if gate != null and is_instance_valid(gate) and gate.has_method("open_gate"):
 		gate.call("open_gate")
 
@@ -684,8 +685,13 @@ func _build_progression() -> Array[String]:
 
 
 
-func _on_enemy_defeated(_enemy: Node, room_name: String) -> void:
+func _on_enemy_removed(enemy: Node, room_name: String) -> void:
+	if enemy == null or not enemy.has_method("was_defeated_by_duel") \
+			or not bool(enemy.call("was_defeated_by_duel")):
+		return
 	_defeated_enemies += 1
+	if room_name == SPAWNER.BOSS_ROOM:
+		_boss_defeated = true
 	print("ROOM_CLEARED ", room_name)
 	room_cleared.emit(room_name)
 	_open_gate_after_room(room_name)
@@ -696,6 +702,11 @@ func _on_enemy_defeated(_enemy: Node, room_name: String) -> void:
 
 
 func _on_room_entered(room_name: String) -> void:
+	if room_name == SPAWNER.BOSS_ROOM and not _boss_defeated:
+		var boss_exit: Node = _gates.get("mimic_den")
+		if boss_exit != null and is_instance_valid(boss_exit) \
+				and bool(boss_exit.get("is_open")):
+			boss_exit.call("close_gate")
 	if room_name == "mimic_den" and not _final_checkpoint_active:
 		_final_checkpoint_active = true
 		_spawn_checkpoint("mimic_den", true)
@@ -782,7 +793,12 @@ func _in_bounds(cell: Vector2i) -> bool:
 
 
 func _walkable(grid: Array, cell: Vector2i) -> bool:
-	return _in_bounds(cell) and grid[cell.y][cell.x] == 1
+	if not _in_bounds(cell) or cell.y >= grid.size():
+		return false
+	var row = grid[cell.y]
+	if not (row is Array) or cell.x >= row.size():
+		return false
+	return row[cell.x] == 1
 
 
 func _room_centre(rect: Rect2i) -> Vector2i:
@@ -1440,7 +1456,13 @@ func _place_traps(hazards: Node2D, grid: Array) -> void:
 
 
 ## Populates EnemySpawns with one Marker2D and one enemy per populated room,
-## plus one trigger per regular monster room.
+## plus one trigger per occupied room.
+##
+## Species are assigned by walking order: slot 0 is the first room the player
+## enters after the spawn hall, and the slots run the serpentine path to the
+## last regular room (mimic_den). The boss room keeps the boss it already uses;
+## the dormant mimic is placed by _place_mimics. Nothing here keys on room
+## names or pixel positions, so the plan stays correct if rooms move or resize.
 ##
 ## The markers are the dungeon builder's single source of truth for placement,
 ## which is what lets check_layout.gd assert the spawn rules without having to
@@ -1466,10 +1488,23 @@ func _place_enemy_spawns() -> void:
 	var blocked := _blocked_cells()
 
 	var start := _room_centre(ROOM_HALL)
-	for room_name in ROOMS:
-		if not SPAWNER.is_enemy_room(room_name):
+	var walk_order := _build_progression()
+	var slot := 0
+	for room_name in walk_order:
+		if room_name == "hall":
 			continue
-		var key := SPAWNER.monster_key(room_name)
+		var is_boss: bool = room_name == SPAWNER.BOSS_ROOM
+		var key: String = ""
+		if is_boss:
+			# The boss room: keep its current boss, unchanged.
+			key = "LICH_KING"
+		else:
+			key = SPAWNER.species_for_slot(slot)
+			slot += 1
+			if SPAWNER.MIMIC_DENS.has(room_name):
+				# mimic_den: slot 6 is MIMIC; the dormant mimic was placed by
+				# _place_mimics above. Nothing more to do for this room.
+				continue
 		var cells := SPAWNER.plan(func(c: Vector2i) -> bool:
 				return _walkable(_grid, c), ROOMS[room_name], room_name,
 				blocked, start)
@@ -1483,26 +1518,32 @@ func _place_enemy_spawns() -> void:
 		marker.name = "Spawn_%s_%d_%d" % [room_name, cell.x, cell.y]
 		marker.position = spawn_position
 		spawns.add_child(marker)
-		var is_boss: bool = room_name == "bone_hall"
 		var enemy := SPAWNER.make_enemy(key, spawn_position, room_name,
 				null, is_boss)
 		if is_boss:
 			enemy.name = "Enemy_%s_%d_%d_boss" % [room_name, cell.x, cell.y]
 			_mark_boss_room(room_name)
 		spawns.add_child(enemy)
-		if enemy != null and is_instance_valid(enemy) and enemy.has_signal("died"):
-			enemy.connect("died", _on_enemy_defeated.bind(enemy, room_name))
+		if enemy != null and is_instance_valid(enemy):
+			enemy.tree_exited.connect(_on_enemy_removed.bind(enemy, room_name))
 		triggers.add_child(SPAWNER.make_trigger(ROOMS[room_name], room_name))
 		var chest_cell: Vector2i = CHEST_BY_ROOM.get(
 				room_name, Vector2i(-1, -1))
+		var has_chest: bool = chest_cell.x >= 0
 		var chest_report := "none"
-		if chest_cell.x >= 0:
+		if has_chest:
 			var clearance := _enemy_chest_clearance_px(enemy, chest_cell)
 			chest_report = "%s (%.1fpx clear)" % [str(chest_cell), clearance]
 			if clearance < CHEST_ENEMY_CLEARANCE:
 				push_warning("Chest clearance is below the recommended spacing")
-		print("spawn ", room_name, " species=", key,
-				" entities=1 sprites=1 chest=", chest_report)
+		var room_number: int = walk_order.find(room_name)
+		var sprite_count: int = 0
+		for child in enemy.get_children():
+			if child is AnimatedSprite2D \
+					and (child.name == "Sprite" or child.name.begins_with("Sprite_")):
+				sprite_count += 1
+		print("spawn room=%d %s species=%s entities=1 sprites=%d chest=%s"
+				% [room_number, room_name, key, sprite_count, has_chest])
 # --- Node factories --------------------------------------------------------
 
 ## Places one dormant Mimic at the centre of its room.
@@ -1533,6 +1574,8 @@ func _place_mimics(_spawns: Node2D) -> void:
 			var m := SPAWNER.make_mimic(_room_world_centre(ROOMS[room_name]), room_name,
 					"Cell_%d_%d" % [cell.x, cell.y])
 			props.add_child(m)
+			m.tree_exited.connect(_on_enemy_removed.bind(m, room_name))
+
 			# Belt and braces: the spawner already leaves these unset, but a
 			# dormant mimic that sorts differently from a real chest gives the
 			# disguise away the instant the player walks behind it.
@@ -1596,8 +1639,17 @@ func _place_enemy_spawns_probe(grid: Array) -> Array:
 	var walkable := _safe_walkable(grid)
 	var blocked := _blocked_cells()
 	var start := _room_centre(ROOM_HALL)
+	# In the new system, every room except the safe route (hall, shaft) gets an enemy.
+	# The boss room (bone_hall) keeps LICH_KING; mimic_den's dormant mimic is placed
+	# separately by _place_mimics(). Iterate all rooms and skip only the empty ones.
+	for room_name in SPAWNER.MIMIC_DENS:
+		if ROOMS.has(room_name):
+			for cell in SPAWNER.plan_mimic(walkable, ROOMS[room_name],
+					blocked, start):
+				out.append({"name": "Spawn_%s_%d_%d" % [room_name, cell.x, cell.y],
+						"room": room_name, "cell": cell})
 	for room_name in ROOMS:
-		if not SPAWNER.is_enemy_room(room_name):
+		if room_name in SPAWNER.EMPTY_ROOMS or SPAWNER.MIMIC_DENS.has(room_name):
 			continue
 		for cell in SPAWNER.plan(walkable, ROOMS[room_name], room_name,
 				blocked, start):
@@ -1633,10 +1685,6 @@ func _room_candidates(grid: Array, room: Rect2i) -> Array:
 	return out
 
 
-func _is_final_chest(cell: Vector2i) -> bool:
-	return cell == FINAL_CHEST
-
-
 ## The chest cell that bites on this floor.
 ##
 ## Seeded from the floor seed and depth, so the same floor always produces the
@@ -1651,6 +1699,10 @@ func _pick_cursed_chest(run_seed: int, depth: int) -> Vector2i:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = run_seed * 31 + depth * 7919
 	return pool[rng.randi_range(0, pool.size() - 1)]
+
+
+func _is_final_chest(_cell: Vector2i) -> bool:
+	return false
 
 
 ## Tells the map which room the boss is in, so the fight is marked before it

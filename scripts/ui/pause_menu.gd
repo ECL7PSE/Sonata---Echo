@@ -150,6 +150,7 @@ func close() -> void:
 
 func _quit_to_menu() -> void:
 	_close_quiet()
+	SaveManager.save_current()
 	var transition: Node = get_node("/root/SceneTransition")
 	await transition.call("change_scene", "res://scenes/start_screen.tscn")
 

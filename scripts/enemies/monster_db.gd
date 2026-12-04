@@ -35,7 +35,6 @@ const BODY_MULT := {
 
 ## rat
 const RAT := {
-	"hp": 4,
 	"damage": 1,          # in half-hearts (2 hp)
 	"speed": 86.0,
 	"coin_min": 1,
@@ -85,7 +84,6 @@ const RAT := {
 
 ## slime
 const SLIME := {
-	"hp": 6,
 	"damage": 1,          # in half-hearts (2 hp)
 	"speed": 78.0,
 	"coin_min": 1,
@@ -134,7 +132,6 @@ const SLIME := {
 
 ## bat
 const BAT := {
-	"hp": 6,
 	"damage": 1,          # in half-hearts (2 hp)
 	"speed": 108.0,
 	"coin_min": 1,
@@ -185,7 +182,6 @@ const BAT := {
 
 ## mushroom
 const MUSHROOM := {
-	"hp": 8,
 	"damage": 2,          # in half-hearts (2 hp)
 	"speed": 82.0,
 	"coin_min": 1,
@@ -235,7 +231,6 @@ const MUSHROOM := {
 
 ## flying_eye
 const FLYING_EYE := {
-	"hp": 8,
 	"damage": 2,          # in half-hearts (2 hp)
 	"speed": 104.0,
 	"coin_min": 1,
@@ -286,7 +281,6 @@ const FLYING_EYE := {
 
 ## goblin
 const GOBLIN := {
-	"hp": 10,
 	"damage": 2,          # in half-hearts (2 hp)
 	"speed": 94.0,
 	"coin_min": 1,
@@ -334,7 +328,6 @@ const GOBLIN := {
 
 ## mimic
 const MIMIC := {
-	"hp": 14,
 	"damage": 3,          # in half-hearts (2 hp)
 	"speed": 90.0,
 	"coin_min": 3,
@@ -414,7 +407,6 @@ const MIMIC := {
 
 ## skeleton
 const SKELETON := {
-	"hp": 20,
 	"damage": 3,          # in half-hearts (2 hp)
 	"speed": 96.0,
 	"coin_min": 6,
@@ -461,9 +453,12 @@ const SKELETON := {
 	},
 }
 
+## Temporary Ghost identity using the existing Skeleton sheets until Ghost art is added.
+## Ghost has no character sheets in the asset pack; Enemy applies a blue tint.
+const GHOST := SKELETON
+
 ## Boss replacement using the existing AW Lich King Shadow sprite sheets.
 const LICH_KING := {
-	"hp": 24,
 	"damage": 3,
 	"speed": 96.0,
 	"coin_min": 8,
@@ -509,7 +504,7 @@ const LICH_KING := {
 
 
 ## Every monster key.
-const ALL := [RAT, SLIME, BAT, MUSHROOM, FLYING_EYE, GOBLIN, MIMIC, SKELETON, LICH_KING]
+const ALL := [RAT, SLIME, BAT, MUSHROOM, FLYING_EYE, GOBLIN, MIMIC, GHOST, LICH_KING]
 
 
 ## Key string -> the monster's dictionary.
@@ -522,5 +517,6 @@ const BY_KEY := {
 		"goblin": GOBLIN,
 		"mimic": MIMIC,
 		"skeleton": SKELETON,
+		"ghost": GHOST,
 		"lich_king": LICH_KING,
 }

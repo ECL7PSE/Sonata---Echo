@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://bqu1tpsc74hx0"
+
+[deps]
+
+files=["res://audio/CSV/Bat-beats.bar.translation", "res://audio/CSV/Bat-beats.beat.translation", "res://audio/CSV/Bat-beats.seconds.translation", "res://audio/CSV/Bat-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Bat-beats.csv"
+dest_files=["res://audio/CSV/Bat-beats.bar.translation", "res://audio/CSV/Bat-beats.beat.translation", "res://audio/CSV/Bat-beats.seconds.translation", "res://audio/CSV/Bat-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

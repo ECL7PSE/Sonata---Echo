@@ -50,7 +50,7 @@ func _on_chest_revealed(chest: Area2D) -> void:
 	if shape != null:
 		shape.disabled = false
 
-func _on_boss_pillar_revealed(pillar: Node2D) -> void:
+func _on_boss_pillar_revealed(_pillar: Node2D) -> void:
 	# The pillar is a neutral interaction marker: show [E] and wire the run
 	# reset through the player's input instead of here.
 	pass
@@ -82,7 +82,7 @@ func reset_run() -> void:
 	if tree != null:
 		RunReset.offer(tree)
 
-func interact_pillar(pillar: Node2D) -> void:
+func interact_pillar(_pillar: Node2D) -> void:
 	# The pillar is a neutral marker; the player interacts with it via [E].
 	# This is the line the final boss death triggers, and it performs the
 	# full run reset (reload scene) so enemies/boss/player/chests all restore.

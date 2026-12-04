@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://dhb7d0uqfwjr0"
+
+[deps]
+
+files=["res://beatmaps/Slime-beats.bar.translation", "res://beatmaps/Slime-beats.beat.translation", "res://beatmaps/Slime-beats.seconds.translation", "res://beatmaps/Slime-beats.timecode.translation"]
+
+source_file="res://beatmaps/Slime-beats.csv"
+dest_files=["res://beatmaps/Slime-beats.bar.translation", "res://beatmaps/Slime-beats.beat.translation", "res://beatmaps/Slime-beats.seconds.translation", "res://beatmaps/Slime-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

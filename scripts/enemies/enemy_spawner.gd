@@ -16,17 +16,33 @@ const MIMIC_SCRIPT := preload("res://scripts/enemies/mimic.gd")
 
 ## Room name -> the monster that lives there. The hall and shaft are absent on
 ## purpose: those are the safe route and they must stay empty.
+const ROOM_SPECIES_ORDER := ["SLIME", "RAT", "BAT", "FLYING_EYE", "GOBLIN", "GHOST", "MIMIC"]
+
+## Compatibility lookup for layout tools and older room-based callers.
+## The walking-order assignment above is authoritative; this table mirrors
+## that order by room name.
 const ROOM_MONSTER := {
-	"vault": "RAT",
 	"cistern": "SLIME",
-	"crypt": "MUSHROOM",
+	"crypt": "RAT",
 	"forge": "BAT",
-	"eye_well": "FLYING_EYE",
-	"goblin_den": "GOBLIN",
+	"vault": "FLYING_EYE",
+	"eye_well": "GOBLIN",
+	"goblin_den": "GHOST",
+	"mimic_den": "MIMIC",
 	"bone_hall": "LICH_KING",
 }
+
+## One species per walking slot. Slot 0 is the first room the player enters
+## after the spawn hall, and the slots run the serpentine path to the last
+## regular room (mimic_den). The boss room is not in this list: bone_hall keeps
+## the boss it already uses. Species are assigned by slot, never by room name
+## or pixel position, so moving or resizing a room cannot desync the spawn plan.
+
 ## Rooms that must never hold an enemy, and must never get a trigger.
 const EMPTY_ROOMS: Array[String] = ["hall", "shaft"]
+
+## The boss room: untouched by ROOM_SPECIES_ORDER.
+const BOSS_ROOM := "bone_hall"
 
 ## Tiles kept between a room trigger and its doorways.
 const INSET := 1
@@ -114,12 +130,22 @@ static func props() -> Array[Vector2i]:
 	return PROPS
 
 
+## The species for the enemy room at `slot` in the walking order, or "" when
+## the slot is out of range. Slot 0 is the first room after the spawn hall.
+static func species_for_slot(slot: int) -> String:
+	if slot < 0 or slot >= ROOM_SPECIES_ORDER.size():
+		return ""
+	return ROOM_SPECIES_ORDER[slot]
+
+
 static func monster_key(room_name: String) -> String:
+	if MIMIC_DENS.has(room_name):
+		return "MIMIC"
 	return ROOM_MONSTER.get(room_name, "")
 
 
 static func is_enemy_room(room_name: String) -> bool:
-	return ROOM_MONSTER.has(room_name)
+	return ROOM_MONSTER.has(room_name) or MIMIC_DENS.has(room_name)
 
 
 static func enemy_count(_room: Rect2i, _room_name: String = "") -> int:
@@ -209,9 +235,9 @@ static func make_enemy(key: String, cell_centre: Vector2, room_name: String,
 		player: Node2D, is_boss := false) -> Node2D:
 	var e: Node2D = ENEMY_SCENE.instantiate()
 	e.set_script(ENEMY_SCRIPT)
-	# BY_KEY is keyed by the lowercase species name ("rat"), while ROOM_MONSTER
-	# uses the UPPER const name ("RAT"). Normalise here rather than making every
-	# caller remember which is which.
+	# BY_KEY is keyed by the lowercase species name ("rat"). Callers pass the
+	# UPPER const name from ROOM_SPECIES_ORDER (e.g. "SLIME"); normalise here
+	# rather than making every caller remember which is which.
 	e.data = DB.BY_KEY[key.to_lower()]
 # The audio map is keyed on the lowercase species name.
 	e.set("species", key.to_lower())

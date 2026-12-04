@@ -143,6 +143,11 @@ func _run() -> void:
 		_ok(boss.position.is_equal_approx(centre),
 				"boss at %s is not at boss-room centre %s"
 						% [boss.position, centre])
+		_ok(boss.sprite.sprite_frames.has_animation("Death"),
+				"boss has no mapped Death animation")
+		boss._die()
+		_ok(boss.sprite.animation == "Death",
+				"boss death did not play its existing Death animation")
 	else:
 		_ok(false, "the boss enemy was not spawned")
 
@@ -170,9 +175,14 @@ func _run() -> void:
 	_ok(not enemy._prompt.visible, "enemy prompt stayed visible out of range")
 
 	var attack_area := player.get_node("AttackArea(Area2D)") as Area2D
-	var health: int = enemy.health
+	var has_health := false
+	for property in enemy.get_property_list():
+		if str(property.name) in ["health", "max_health"]:
+			has_health = true
+	_ok(not has_health, "enemy still exposes monster health")
 	enemy._on_interaction_area_entered(attack_area)
-	_ok(enemy.health == health, "an overworld slash directly damaged an enemy")
+	_ok(not enemy.has_method("take_damage"),
+			"enemy still accepts direct overworld damage")
 
 	_report()
 

@@ -25,6 +25,7 @@ const COUNT_FONT_SIZE := 18
 
 var coin_icon: TextureRect
 var coin_count: Label
+var reward_toast: Label
 
 
 ## The coin row: a 16px icon at 2x with the count to its RIGHT, pinned in the
@@ -63,8 +64,7 @@ func _build_coin_row() -> void:
 	coin_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	row.add_child(coin_count)
 
-	# Pinned to the top-right corner, clear of the hearts on the left and of the
-	# duel's enemy bar below it.
+	# Pinned to the top-right corner, clear of the hearts on the left.
 	var w := coin_icon.custom_minimum_size.x + COIN_SEPARATION + coin_count.custom_minimum_size.x
 	row.anchor_left = 1.0
 	row.anchor_right = 1.0
@@ -72,6 +72,22 @@ func _build_coin_row() -> void:
 	row.offset_left = -16 - w
 	row.offset_top = 12
 	row.offset_bottom = 12 + coin_icon.custom_minimum_size.y
+
+	reward_toast = Label.new()
+	reward_toast.name = "RewardToast"
+	reward_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reward_toast.add_theme_font_size_override("font_size", 22)
+	reward_toast.add_theme_color_override("font_color", Color("#ffd166"))
+	reward_toast.add_theme_color_override("font_outline_color", Color.BLACK)
+	reward_toast.add_theme_constant_override("outline_size", 4)
+	reward_toast.anchor_left = 0.5
+	reward_toast.anchor_right = 0.5
+	reward_toast.offset_left = -180
+	reward_toast.offset_right = 180
+	reward_toast.offset_top = 72
+	reward_toast.offset_bottom = 108
+	reward_toast.visible = false
+	add_child(reward_toast)
 
 
 func _ready() -> void:
@@ -87,6 +103,9 @@ func _ready() -> void:
 	if state != null and not state.coins_changed.is_connected(_on_coins_changed):
 		state.coins_changed.connect(_on_coins_changed)
 		_on_coins_changed(state.coins)
+	if state != null and not state.reward_toast_requested.is_connected(
+			_on_reward_toast_requested):
+		state.reward_toast_requested.connect(_on_reward_toast_requested)
 	# The Inventory autoload is left in place for future use, but nothing here
 	# listens to it any more: with no slots there is nothing to refresh.
 
@@ -101,6 +120,16 @@ func _on_coins_changed(current: int) -> void:
 		row.visible = current > 0
 	if current > 0:
 		_pop()
+
+
+func _on_reward_toast_requested(text: String) -> void:
+	reward_toast.text = text
+	reward_toast.modulate.a = 1.0
+	reward_toast.visible = true
+	var tween := reward_toast.create_tween()
+	tween.tween_interval(1.7)
+	tween.tween_property(reward_toast, "modulate:a", 0.0, 0.5)
+	tween.tween_callback(func() -> void: reward_toast.visible = false)
 
 
 ## A short scale punch so a pickup reads as an event.

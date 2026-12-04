@@ -11,6 +11,7 @@ signal closed
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const EchoIcon := preload("res://scripts/ui/echo_icon.gd")
 const BUILDER_PATH := "res://scripts/world/dungeon_builder.gd"
+const DuelData := preload("res://scripts/battle/duel_content.gd")
 
 const PAGE_MAP := 0
 const PAGE_ECHOES := 1
@@ -31,6 +32,9 @@ var _echo_page: Control
 var _board: Control
 var _sheet: Panel
 var _echoes_box: Control
+var _worn_box: Control
+var _gem_sockets_box: Control
+var _echo_scroll: ScrollContainer
 var _legend: Label
 var _legend2: Label
 var _worn: Label
@@ -54,10 +58,11 @@ func _ready() -> void:
 		ev.physical_keycode = KEY_TAB
 		InputMap.action_add_event("map", ev)
 	_build()
-	var state := get_node_or_null("/root/GameState")
+	var state := _game_state()
 	if state != null:
 		state.connect("echoes_changed", Callable(self, "_on_state_changed"))
 		state.connect("coins_changed", Callable(self, "_on_state_changed"))
+		state.connect("gems_changed", Callable(self, "_on_state_changed"))
 
 
 func open(pause := false) -> void:
@@ -199,11 +204,29 @@ func _build_echo_page() -> void:
 	_worn.size = Vector2(440, 24)
 	_echo_page.add_child(_worn)
 
+	_worn_box = Control.new()
+	_worn_box.position = Vector2(50, 104)
+	_worn_box.size = Vector2(500, 84)
+	_worn_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_echo_page.add_child(_worn_box)
+
+	_gem_sockets_box = Control.new()
+	_gem_sockets_box.position = Vector2(50, 202)
+	_gem_sockets_box.size = Vector2(500, 80)
+	_gem_sockets_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_echo_page.add_child(_gem_sockets_box)
+
+	_echo_scroll = ScrollContainer.new()
+	_echo_scroll.position = Vector2(50, 296)
+	_echo_scroll.size = Vector2(500, 244)
+	_echo_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_echo_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_echo_page.add_child(_echo_scroll)
+
 	_echoes_box = Control.new()
-	_echoes_box.position = Vector2(50, 104)
-	_echoes_box.size = Vector2(500, 436)
+	_echoes_box.custom_minimum_size = Vector2(500, 244)
 	_echoes_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_echo_page.add_child(_echoes_box)
+	_echo_scroll.add_child(_echoes_box)
 
 
 func _build_tabs() -> void:
@@ -220,7 +243,7 @@ func _build_tabs() -> void:
 
 func _refresh() -> void:
 	_title.text = "MAP" if _page == PAGE_MAP else "ECHOES"
-	var state := get_node_or_null("/root/GameState")
+	var state := _game_state()
 	if state != null and _coins != null:
 		_coins.text = "COINS %d" % int(state.get("coins"))
 	_map_page.visible = _page == PAGE_MAP
@@ -245,7 +268,7 @@ func _refresh_map() -> void:
 	var builder = script.new()
 	var rooms: Dictionary = builder.ROOMS
 	# Through /root so this script compiles in --script tools too.
-	var state := get_node_or_null("/root/GameState")
+	var state := _game_state()
 	var explored: Array = state.get("explored") if state != null else []
 	var boss_rooms: Array = state.get("boss_rooms") if state != null else []
 	var bell: bool = bool(state.call("echo_on", "grave_bell")) if state != null else false
@@ -378,7 +401,9 @@ func _link(a: Rect2i, b: Rect2i, color: Color) -> void:
 func _refresh_echoes() -> void:
 	for c in _echoes_box.get_children():
 		c.queue_free()
-	var state := get_node_or_null("/root/GameState")
+	for c in _worn_box.get_children():
+		c.queue_free()
+	var state := _game_state()
 	if state == null:
 		return
 	var echoes: Dictionary = state.get("ECHOES")
@@ -390,6 +415,7 @@ func _refresh_echoes() -> void:
 	var bonus := str(state.call("family_bonus"))
 	if not bonus.is_empty():
 		_worn.text += "    " + bonus
+	_refresh_gem_sockets()
 
 	# Slots across the top.
 	var slot_w := 84.0
@@ -398,31 +424,35 @@ func _refresh_echoes() -> void:
 	var sx := (500.0 - total) * 0.5
 	for i in slots:
 		var box := Rect2(Vector2(sx + float(i) * (slot_w + gap), 0.0), Vector2(slot_w, slot_w))
-		_plate(box, Color("#241d2c"), GothUI.BORDER_DIM)
+		_plate_into(_worn_box, box, Color("#241d2c"), GothUI.BORDER_DIM)
 		if i < worn.size():
 			var icon := EchoIcon.new(str(worn[i]))
 			icon.position = box.position + Vector2((slot_w - 52.0) * 0.5, 8)
 			icon.size = Vector2(52, 52)
-			_echoes_box.add_child(icon)
+			_worn_box.add_child(icon)
 			var tag := GothUI.label(str(echoes.get(worn[i], {}).get("name", "")), 10, GothUI.CYAN)
 			tag.position = box.position + Vector2(0, 62)
 			tag.size = Vector2(slot_w, 16)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_echoes_box.add_child(tag)
+			_worn_box.add_child(tag)
 
 	# Nothing bought yet: say so instead of showing a catalogue.
 	if owned.is_empty():
 		var empty := GothUI.label("EMPTY", 20, GothUI.DIM)
-		empty.position = Vector2(0, 150)
+		empty.position = Vector2(0, 8)
 		empty.size = Vector2(500, 28)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_echoes_box.add_child(empty)
+		_echoes_box.custom_minimum_size = Vector2(500, 244)
 		return
 
 	# What you own, two columns.
-	var top := slot_w + 26.0
+	var top := 0.0
+	var rows := int(ceil(float(owned.size()) / 2.0))
+	_echoes_box.custom_minimum_size = Vector2(500, maxf(244.0,
+			top + float(rows) * 110.0))
 	for i in owned.size():
 		var id := str(owned[i])
 		var col := i % 2
@@ -446,7 +476,7 @@ func _add_echo_cell(id: String, cell: Rect2, owned: bool, worn: bool, cost: int)
 	button.add_child(icon)
 
 	var info: Dictionary = {}
-	var state := get_node_or_null("/root/GameState")
+	var state := _game_state()
 	if state != null:
 		info = state.get("ECHOES").get(id, {})
 
@@ -485,7 +515,7 @@ func _wrap(text: String, width: int) -> String:
 	return out + line
 
 func _on_echo_pressed(id: String) -> void:
-	var state := get_node_or_null("/root/GameState")
+	var state := _game_state()
 	if state == null:
 		return
 	if not bool(state.call("has_echo", id)):
@@ -501,6 +531,73 @@ func _on_state_changed(_value = null) -> void:
 		_refresh_echoes()
 
 
+func _refresh_gem_sockets() -> void:
+	if _gem_sockets_box == null:
+		return
+	for child in _gem_sockets_box.get_children():
+		child.queue_free()
+	var title := GothUI.label("GEM SOCKETS", 12, GothUI.DIM)
+	title.position = Vector2(0, 0)
+	title.size = Vector2(500, 18)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gem_sockets_box.add_child(title)
+
+	var state := _game_state()
+	var collected: Array = state.get("gems_collected") if state != null else []
+	var slot_size := 48.0
+	var gap := 12.0
+	var total := float(DuelData.GEM_SLOT_ORDER.size()) * slot_size \
+			+ float(DuelData.GEM_SLOT_ORDER.size() - 1) * gap
+	var start_x := (500.0 - total) * 0.5
+	for i in DuelData.GEM_SLOT_ORDER.size():
+		var species: String = DuelData.GEM_SLOT_ORDER[i]
+		var box := Rect2(Vector2(start_x + float(i) * (slot_size + gap), 22),
+				Vector2(slot_size, slot_size))
+		_gem_plate(box)
+		var info: Dictionary = DuelData.GEM_BY_SPECIES[species]
+		var slot := TextureRect.new()
+		slot.name = species + "GemSlot"
+		slot.position = box.position + Vector2(6, 6)
+		slot.size = Vector2(slot_size - 12, slot_size - 12)
+		slot.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		slot.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		slot.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		slot.tooltip_text = str(info["name"])
+		slot.mouse_filter = Control.MOUSE_FILTER_STOP
+		if species in collected:
+			var sheet := load(str(info["path"])) as Texture2D
+			if sheet == null:
+				push_error("Gem socket sprite could not be loaded: " + str(info["path"]))
+			else:
+				var atlas := AtlasTexture.new()
+				atlas.atlas = sheet
+				atlas.region = Rect2(Vector2.ZERO, info["frame_size"])
+				slot.texture = atlas
+		_gem_sockets_box.add_child(slot)
+
+
+func _gem_plate(box: Rect2) -> void:
+	var border := ColorRect.new()
+	border.color = GothUI.BORDER_DIM
+	border.position = box.position
+	border.size = box.size
+	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gem_sockets_box.add_child(border)
+	var fill := ColorRect.new()
+	fill.color = Color("#241d2c")
+	fill.position = box.position + Vector2(2, 2)
+	fill.size = box.size - Vector2(4, 4)
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gem_sockets_box.add_child(fill)
+
+
+func _game_state() -> Node:
+	var main_loop := Engine.get_main_loop()
+	if main_loop is not SceneTree:
+		return null
+	return (main_loop as SceneTree).root.get_node_or_null("GameState")
+
+
 func _rect(box: Rect2, color: Color) -> void:
 	var c := ColorRect.new()
 	c.color = color
@@ -510,14 +607,14 @@ func _rect(box: Rect2, color: Color) -> void:
 	_board.add_child(c)
 
 
-func _plate(box: Rect2, fill: Color, border: Color) -> void:
+func _plate_into(parent: Control, box: Rect2, fill: Color, border: Color) -> void:
 	var outer := ColorRect.new()
 	outer.color = border
 	outer.position = box.position
 	outer.size = box.size
 	outer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_echoes_box.add_child(outer)
-	_rect_into(_echoes_box, box.grow(-2.0), fill)
+	parent.add_child(outer)
+	_rect_into(parent, box.grow(-2.0), fill)
 
 
 func _rect_into(parent: Control, box: Rect2, color: Color) -> void:

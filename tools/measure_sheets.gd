@@ -303,14 +303,14 @@ func _generate(body: Dictionary, tables: Array) -> void:
 	_write_db(scales, offsets, sizes, dormant)
 ## the measured one, so the file is generated rather than transcribed.
 const STATS := {
-"rat": {"hp": 4, "dmg": 1, "spd": 86.0, "coins": [1, 3], "cd": 0.7},
-"slime": {"hp": 6, "dmg": 1, "spd": 78.0, "coins": [1, 3], "cd": 0.9},
-"bat": {"hp": 6, "dmg": 1, "spd": 108.0, "coins": [1, 3], "cd": 0.6},
-"mushroom": {"hp": 8, "dmg": 2, "spd": 82.0, "coins": [1, 3], "cd": 1.0},
-"flying_eye": {"hp": 8, "dmg": 2, "spd": 104.0, "coins": [1, 3], "cd": 0.8},
-"goblin": {"hp": 10, "dmg": 2, "spd": 94.0, "coins": [1, 3], "cd": 1.0},
-"mimic": {"hp": 14, "dmg": 3, "spd": 90.0, "coins": [3, 6], "cd": 1.1},
-"skeleton": {"hp": 20, "dmg": 3, "spd": 96.0, "coins": [6, 10], "cd": 1.2},
+"rat": {"dmg": 1, "spd": 86.0, "coins": [1, 3], "cd": 0.7},
+"slime": {"dmg": 1, "spd": 78.0, "coins": [1, 3], "cd": 0.9},
+"bat": {"dmg": 1, "spd": 108.0, "coins": [1, 3], "cd": 0.6},
+"mushroom": {"dmg": 2, "spd": 82.0, "coins": [1, 3], "cd": 1.0},
+"flying_eye": {"dmg": 2, "spd": 104.0, "coins": [1, 3], "cd": 0.8},
+"goblin": {"dmg": 2, "spd": 94.0, "coins": [1, 3], "cd": 1.0},
+"mimic": {"dmg": 3, "spd": 90.0, "coins": [3, 6], "cd": 1.1},
+"skeleton": {"dmg": 3, "spd": 96.0, "coins": [6, 10], "cd": 1.2},
 }
 const DETECT_RANGE := 120.0
 const ATTACK_COOLDOWN := 1.0
@@ -358,7 +358,6 @@ func _write_db(scales: Dictionary, offsets: Dictionary, sizes: Dictionary, dorma
 		var rows: Array = offsets[monster]
 		out.append("## %s" % monster)
 		out.append("const %s := {" % monster.to_upper())
-		out.append("\t\"hp\": %d," % int(s["hp"]))
 		out.append("\t\"damage\": %d,          # in half-hearts (2 hp)" % int(s["dmg"]))
 		out.append("\t\"speed\": %.1f," % float(s["spd"]))
 		out.append("\t\"coin_min\": %d," % int(s["coins"][0]))
@@ -400,10 +399,16 @@ func _write_db(scales: Dictionary, offsets: Dictionary, sizes: Dictionary, dorma
 		out.append("\t},")
 		out.append("}")
 		out.append("")
+	out.append("## Ghost placeholder using the existing Skeleton sheets.")
+	out.append("const GHOST := SKELETON")
+	out.append("")
 	out.append("")
 	var names: Array[String] = []
 	for monster in STATS.keys():
-		names.append(monster.to_upper())
+		if monster == "skeleton":
+			names.append("GHOST")
+		else:
+			names.append(monster.to_upper())
 	out.append("## Every monster key.")
 	out.append("const ALL := [%s]" % ", ".join(names))
 	# A lookup by name, because GDScript cannot resolve a const by string at
@@ -411,6 +416,8 @@ func _write_db(scales: Dictionary, offsets: Dictionary, sizes: Dictionary, dorma
 	var rows: Array[String] = []
 	for monster in STATS.keys():
 		rows.append("\t\t\"%s\": %s," % [monster, monster.to_upper()])
+	if STATS.has("skeleton"):
+		rows.append("\t\t\"ghost\": GHOST,")
 	out.append("")
 	out.append("")
 	out.append("## Key string -> the monster's dictionary.")

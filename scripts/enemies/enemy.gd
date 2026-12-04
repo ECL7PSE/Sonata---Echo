@@ -1,8 +1,10 @@
-extends "res://scripts/core/damageable.gd"
+extends CharacterBody2D
 class_name Enemy
 ## One entity owns its collision, interaction area, duel, and visual sprite cluster.
 
 signal activated()
+signal died()
+signal duel_death_animation_finished()
 
 enum State { IDLE, HURT, DEAD }
 
@@ -32,22 +34,23 @@ var _sprite_count := 1
 var _visual_sprites: Array[AnimatedSprite2D] = []
 var _prompt: Label
 var _player_in_range := false
-var _state_time := 0.0
 var _bob_time := 0.0
 var _battle_cooldown := 0.0
 var _last_swing_hit := -1
 var _dead_handled := false
-var _coins_dropped := false
-var _flash_tween: Tween
-
-@export var hurt_time := 0.28
-@export var white_flash_time := 0.1
+var _duel_death_started := false
 
 const SPRITES_PER_SPECIES := {
-	"RAT": 3,
-	"SLIME": 3,
-	"BAT": 2,
-	"FLYING_EYE": 2,
+	"RAT": 1,
+	"SLIME": 1,
+	"BAT": 1,
+	"FLYING_EYE": 1,
+	"MUSHROOM": 1,
+	"GOBLIN": 1,
+	"SKELETON": 1,
+	"GHOST": 1,
+	"MIMIC": 1,
+	"LICH_KING": 1,
 }
 const SCALE_BY_SPRITE_COUNT := {
 	1: 1.25,
@@ -60,8 +63,8 @@ const INTERACTION_PADDING := 4.0
 const FLYING_SPECIES := ["BAT", "FLYING_EYE"]
 const FLY_BOB_AMPLITUDE := 2.0
 const FLY_BOB_SPEED := 2.0
-const BOSS_HP := 2.0
 const BOSS_DAMAGE := 1.2
+const GHOST_TINT := Color(0.65, 0.86, 1.0, 0.82)
 
 
 static func frame_offset(sheet: Dictionary, frame: int, flip: bool) -> Vector2:
@@ -87,12 +90,6 @@ func _ready() -> void:
 	_scale = float(data["scale"]) * count_scale
 	if boss:
 		_scale *= BOSS_ENEMY_SCALE
-		max_health = int(round(float(data["hp"]) * BOSS_HP))
-	else:
-		max_health = int(data["hp"])
-	invincibility_time = 0.25
-	knockback_strength = 0.0
-	super._ready()
 
 	var body: Vector2i = data.get("body", Vector2i(16, 16))
 	_body_w = float(body.x) * _scale
@@ -107,6 +104,9 @@ func _ready() -> void:
 	interaction_area.monitoring = true
 	_size_shapes()
 	_build_animations()
+	if species.to_upper() == "GHOST":
+		for visual in _visual_sprites:
+			visual.modulate = GHOST_TINT
 
 	interaction_area.body_entered.connect(_on_interaction_body_entered)
 	interaction_area.body_exited.connect(_on_interaction_body_exited)
@@ -134,7 +134,6 @@ func deactivate() -> void:
 	velocity = Vector2.ZERO
 	global_position = home_position
 	state = State.IDLE
-	_state_time = 0.0
 	_play("idle")
 	if _prompt != null:
 		_prompt.visible = false
@@ -190,7 +189,10 @@ func _build_animations() -> void:
 	frames.remove_animation("default")
 	for anim in _sheets.keys():
 		var sheet: Dictionary = _sheets[anim]
-		var atlas: Texture2D = load(sheet["path"])
+		var atlas := load(sheet["path"]) as Texture2D
+		if atlas == null:
+			push_warning("Enemy animation sheet is missing: " + str(sheet["path"]))
+			continue
 		var fw: int = sheet["frame_size"].x
 		var fh: int = sheet["frame_size"].y
 		frames.add_animation(anim)
@@ -301,7 +303,7 @@ func _on_interaction_area_entered(area: Area2D) -> void:
 
 
 func _try_start_battle(attacker: Node2D) -> bool:
-	if state == State.DEAD or _battle_cooldown > 0.0 or is_invulnerable():
+	if state == State.DEAD or _battle_cooldown > 0.0:
 		return false
 	var battle := get_node_or_null("/root/Battle")
 	if battle == null or not battle.has_method("start") or battle.is_active():
@@ -373,14 +375,9 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	super._physics_process(delta)
 	if state == State.DEAD:
 		return
-	_state_time += delta
 	_battle_cooldown = maxf(_battle_cooldown - delta, 0.0)
-	if state == State.HURT and _state_time >= hurt_time:
-		state = State.IDLE
-		_play("idle")
 
 
 func damage_amount() -> int:
@@ -390,39 +387,11 @@ func damage_amount() -> int:
 	return int(round(raw)) * 2
 
 
-func _on_damaged(_push_direction: Vector2, _amount: int) -> void:
-	if state == State.DEAD:
-		return
-	state = State.HURT
-	_state_time = 0.0
-	_play("hurt")
-	if _flash_tween != null and _flash_tween.is_valid():
-		_flash_tween.kill()
-	for visual in _visual_sprites:
-		visual.modulate = Color(4, 4, 4, 1)
-		var tween := create_tween()
-		tween.tween_property(visual, "modulate", Color.WHITE, white_flash_time)
-		if visual == sprite:
-			_flash_tween = tween
-
-
-func _start_invincibility_flash() -> void:
-	for visual in _visual_sprites:
-		visual.modulate = Color(4, 4, 4, 1)
-
-
-func _stop_invincibility_flash() -> void:
-	for visual in _visual_sprites:
-		visual.modulate = Color.WHITE
-
-
 func _die() -> void:
 	if state == State.DEAD:
 		return
-	_dying = true
 	state = State.DEAD
 	_sfx_enemy("death")
-	_state_time = 0.0
 	velocity = Vector2.ZERO
 	interaction_area.collision_layer = 0
 	interaction_area.collision_mask = 0
@@ -433,15 +402,23 @@ func _die() -> void:
 	set_process(false)
 	if _prompt != null:
 		_prompt.visible = false
-	_play("death")
-	_stop_invincibility_flash()
 	died.emit()
+	var death_animation := "Death" if boss else "death"
+	if sprite.sprite_frames == null \
+			or not sprite.sprite_frames.has_animation(death_animation):
+		var fallback := create_tween().set_parallel(true)
+		for visual in _visual_sprites:
+			fallback.tween_property(visual, "scale", visual.scale * 0.2, 0.35)
+			fallback.tween_property(visual, "modulate:a", 0.0, 0.35)
+		fallback.finished.connect(_on_death_finished, CONNECT_ONE_SHOT)
+		return
+	_play("death")
 	sprite.animation_finished.connect(_on_death_finished, CONNECT_ONE_SHOT)
 	if not sprite.is_playing():
-		_on_death_finished()
+		call_deferred("_on_death_finished")
 		return
-	var frame_count := int(sprite.sprite_frames.get_frame_count("death"))
-	var fps: float = sprite.sprite_frames.get_animation_speed("death")
+	var frame_count := int(sprite.sprite_frames.get_frame_count(death_animation))
+	var fps: float = sprite.sprite_frames.get_animation_speed(death_animation)
 	if fps <= 0.0:
 		fps = 12.0
 	var timer := Timer.new()
@@ -453,6 +430,12 @@ func _die() -> void:
 	timer.start()
 
 
+func die_from_duel() -> Signal:
+	_duel_death_started = true
+	_die()
+	return duel_death_animation_finished
+
+
 func _on_death_finished() -> void:
 	if _dead_handled or state != State.DEAD:
 		return
@@ -460,41 +443,32 @@ func _on_death_finished() -> void:
 	var timer := get_node_or_null("DeathSafety")
 	if timer != null:
 		timer.queue_free()
-	if not _coins_dropped:
-		_coins_dropped = true
-		_drop_coins()
+	if _duel_death_started:
+		duel_death_animation_finished.emit()
+		return
+	_remove_after_death()
+
+
+func finish_duel_death() -> Signal:
+	if not is_inside_tree():
+		return tree_exited
+	_remove_after_death()
+	return tree_exited
+
+
+func was_defeated_by_duel() -> bool:
+	return _duel_death_started and _dead_handled
+
+
+func _remove_after_death() -> void:
 	if is_inside_tree():
 		var fade := create_tween()
 		fade.set_parallel(true)
 		for visual in _visual_sprites:
 			fade.tween_property(visual, "modulate:a", 0.0, 0.4)
-		fade.chain().tween_callback(queue_free)
+		fade.finished.connect(queue_free, CONNECT_ONE_SHOT)
 	else:
 		queue_free()
-
-
-func _drop_coins() -> void:
-	var parent := get_parent()
-	if parent == null:
-		return
-	var lo := int(data.get("coin_min", 1))
-	var hi := int(data.get("coin_max", 3))
-	var amount := randi_range(lo, hi)
-	if boss:
-		amount = maxi(hi, 6)
-	preload("res://scripts/items/coin_drop.gd").drop(parent, global_position,
-			amount, 34.0, func(c: Vector2i) -> bool: return _floor().call(c))
-
-
-func _floor() -> Callable:
-	var tree := get_tree()
-	if tree == null or tree.current_scene == null:
-		return func(_c: Vector2i) -> bool: return true
-	var builder := tree.current_scene.get_node_or_null("Dungeon")
-	if builder == null or not builder.has_method("_walkable"):
-		return func(_c: Vector2i) -> bool: return true
-	var grid: Array = builder.get("_grid")
-	return func(c: Vector2i) -> bool: return builder._walkable(grid, c)
 
 
 func _resolve_player() -> void:

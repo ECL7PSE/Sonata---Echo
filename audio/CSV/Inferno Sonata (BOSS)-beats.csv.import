@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cjs8saqy81xwx"
+
+[deps]
+
+files=["res://audio/CSV/Inferno Sonata (BOSS)-beats.bar.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.beat.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.seconds.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Inferno Sonata (BOSS)-beats.csv"
+dest_files=["res://audio/CSV/Inferno Sonata (BOSS)-beats.bar.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.beat.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.seconds.translation", "res://audio/CSV/Inferno Sonata (BOSS)-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

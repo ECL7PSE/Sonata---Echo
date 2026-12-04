@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://trpsnsu1a4q2"
+
+[deps]
+
+files=["res://audio/CSV/Goblin-beats.bar.translation", "res://audio/CSV/Goblin-beats.beat.translation", "res://audio/CSV/Goblin-beats.seconds.translation", "res://audio/CSV/Goblin-beats.timecode.translation"]
+
+source_file="res://audio/CSV/Goblin-beats.csv"
+dest_files=["res://audio/CSV/Goblin-beats.bar.translation", "res://audio/CSV/Goblin-beats.beat.translation", "res://audio/CSV/Goblin-beats.seconds.translation", "res://audio/CSV/Goblin-beats.timecode.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

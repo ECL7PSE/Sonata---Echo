@@ -40,14 +40,19 @@ func _run() -> void:
 	_ok(mimic.chain == MIMIC_SCRIPT.Chain.DORMANT,
 			"new mimic did not start dormant")
 
-	var health: int = mimic.health
+	var has_health := false
+	for property in mimic.get_property_list():
+		if str(property.name) in ["health", "max_health"]:
+			has_health = true
+	_ok(not has_health, "mimic still exposes monster health")
 	var velocity: Vector2 = player.velocity
 	var position: Vector2 = mimic.global_position
 	var attack_area := player.get_node("AttackArea(Area2D)") as Area2D
 	mimic._on_interaction_area_entered(attack_area)
 	_ok(mimic.chain == MIMIC_SCRIPT.Chain.OPENING,
 			"slash did not wake the dormant mimic")
-	_ok(mimic.health == health, "slash damaged the dormant mimic")
+	_ok(not mimic.has_method("take_damage"),
+			"mimic still accepts direct overworld damage")
 	_ok(player.velocity == velocity, "mimic awakening pushed the player")
 
 	mimic._process(MIMIC_SCRIPT.OPENING_TIME)
@@ -67,14 +72,13 @@ func _run() -> void:
 	mimic._player_in_range = true
 	mimic._process(0.0)
 	_ok(mimic._prompt.visible, "awake mimic prompt is hidden in range")
-	_ok(mimic._prompt.text == "E to fight",
+	_ok(mimic._prompt.text == "E to Fight",
 			"mimic prompt text is '%s'" % mimic._prompt.text)
 	_ok(mimic._prompt.scale.is_equal_approx(Vector2.ONE * 0.5),
 			"mimic prompt is not scaled to 0.5")
-	var before_duel_slash: int = mimic.health
 	mimic._on_interaction_area_entered(attack_area)
-	_ok(mimic.health == before_duel_slash,
-			"awake mimic slash damaged it outside the rhythm duel")
+	_ok(not mimic.has_method("take_damage"),
+			"awake mimic still accepts direct overworld damage")
 
 	_report()
 

@@ -1,8 +1,6 @@
 extends CanvasLayer
-## Rhythm duel: the enemy shows a short response section, then the player plays
-## it back on the beat. Every lane is a note you hit on its key - each one lands
-## and chips the enemy's HP. Missing notes costs the player HP. The dungeon is
-## paused while this overlay is open and resumes when either side drops.
+## Continuous rhythm duel. Notes stay live against the song clock; no turn waits
+## or score-based slime kills remain.
 ##
 ## Registered as the `Battle` autoload. Headless runs (the test suites) never
 ## build the UI and never start a duel, so game logic tests stay deterministic.
@@ -10,9 +8,10 @@ extends CanvasLayer
 signal finished
 
 const PIXEL_FONT := preload("res://Assets/UI/pixel_ui/font/pixel_ui_font.fnt")
-const CENTER_WIPE := preload("res://scripts/battle/center_wipe.gdshader")
 const ART_DIR := "res://Assets/UI/battle/"
 const HP_DIR := "res://Assets/UI/Health_Bar/"
+const DuelData := preload("res://scripts/battle/duel_content.gd")
+const GemPickup := preload("res://scripts/items/gem_pickup.gd")
 
 const ATTACK := 0
 const IDLE := 1
@@ -29,19 +28,36 @@ const TRACK_TOP := 112.0
 const JUDGE_Y := 506.0
 const NOTE_SIZE := 64.0
 const LANE_CENTER := [402.0, 518.0, 634.0, 750.0]
-## The count-in before the first note of a phrase, in beats. One whole bar, so
-## every phrase lands on the music's bar lines.
-const LEAD := 4.0
-## How long the YOUR TURN splash stays on screen, fade-in and fade-out included.
-const TURN_BANNER_SEC := 2.0
-const TURN_FADE_IN := 0.3
-const TURN_FADE_OUT := 0.45
-## How long the rule takes to wipe outwards from its centre.
-const TURN_RULE_WIPE := 0.55
 const SPEED := 430.0
 const BEAT_DOTS := 4
-const WINDOW := 0.24
-const PERFECT := 0.10
+const NOTE_TRAVEL_TIME := (JUDGE_Y - TRACK_TOP) / SPEED
+const START_DELAY := 3.0
+const PRE_ROLL := START_DELAY if START_DELAY > NOTE_TRAVEL_TIME else NOTE_TRAVEL_TIME
+const PERFECT_WINDOW := 0.10
+const GOOD_WINDOW := 0.24
+const CHART_SYNC_OFFSET := 0.10
+const INPUT_OFFSET := -CHART_SYNC_OFFSET
+const HOLD_MIN_BEATS := 1
+const HOLD_MAX_BEATS := 3
+const HOLD_CHANCE := 0.20
+const HOLD_END_WINDOW := 0.12
+const HOLD_TICK_SCORE := 5
+const HOLD_TICK_INTERVAL := 0.5
+const HIT_SFX_VOLUME_DB := -12.0
+const HOLD_TICK_VOLUME_DB := -18.0
+const HOLD_TICK_SFX_MIN_INTERVAL := 0.35
+const MISS_SFX_VOLUME_DB := -12.0
+const BLACK_NOTE_HIT_VOLUME_DB := -10.0
+const HOLD_BREAK_SFX_VOLUME_DB := -12.0
+const MUSIC_VOLUME_DB := 0.0
+const SFX_BUS_VOLUME_DB := -6.0
+const CHART_SEED := 20261204
+const BLACK_NOTE_CHANCE := 0.40
+const BLACK_NOTE_MIN_GAP := 2.4
+const BLACK_NOTE_DAMAGE := 1
+const MISS_DAMAGE := 1
+const MIN_COINS := 40
+const MAX_COINS := 53
 # Duel HP bars: a red pill fill, with the skull frame laid over the player side.
 # The pair sits centred above the rail, so both duelsists are read in one place.
 const BAR_W := 210.0
@@ -65,47 +81,27 @@ const SFX_PERFECT := "res://audio/sfx/perfect.wav"
 const SFX_MISS := "res://audio/sfx/miss.wav"
 const SFX_POOL := 4
 
-enum P { OFF, DEMO, PLAYER, RESULT }
-
 var _active := false
 var _ending := false
 var last_result: StringName = &""
 var _root: Control
 var _enemy: Node
 var _player: Node2D
-var _phase: int = P.OFF
-var _phase_time := 0.0
-var _round := 0
 var _beat_sec := 0.5
-var _lead := LEAD
 var _pattern: Array = []
-## The enemy's phrase for this round; the player answers it in `_pattern`.
-var _demo: Array = []
-## Last beat of the active pattern, so a short reply does not hold the camera.
-var _pattern_last_beat := 0.0
 var _judged: Array = []
 var _notes: Array = []
-var _dmg_dealt := 0
-var _hits := 0
-## Hits landed in this section, for the Metronome echo's first-note window.
-var _phase_hits := 0
-var _misses := 0
-var _feints := 0
-var _total_hits := 0
-var _total_misses := 0
-var _total_feints := 0
+var _black_pattern: Array = []
+var _black_judged: Array = []
+var _black_notes: Array = []
 var _penalty := 1
 var _feedback: Label
 var _combo_label: Label
+var _countdown_label: Label
 var _hit_line: ColorRect
 var _hit_glow: ColorRect
 var _enemy_name: Label
 var _pbar_fill: TextureRect
-var _ebar_fill: TextureRect
-var _turn_layer: Control
-var _turn_dim: ColorRect
-var _turn_tween: Tween
-var _turn_rule_mat: ShaderMaterial
 var _hud: Node
 var _music: AudioStreamPlayer
 var _sfx: Array[AudioStreamPlayer] = []
@@ -116,19 +112,27 @@ var _beat_dots: Array[Control] = []
 var _lane_glow: Array[ColorRect] = []
 var _bob := 0.0
 var _combo := 0
-var _turn_last := -1
+var _score := 0
 var _p_target := 1.0
 var _p_show := 1.0
-var _e_target := 1.0
-var _e_show := 1.0
 var _art_cache: Dictionary = {}
-var _pip_tex: Array[Texture2D] = []
-# Active long note: which note/lane is being held and the damage its press awarded.
+# Active long note; cross-lane taps never cancel it.
 var _hold_note := -1
-## Physical key that started the hold, so its release is detected even for the
-## Space alias (a lane index alone cannot tell the keys apart).
 var _hold_key := 0
-var _hold_dmg := 0
+var _hold_start_time := 0.0
+var _hold_tick_index := 0
+var _hold_last_tick_sfx_time := -1.0e20
+var _hold_delta_time := 0.0
+var _chart_time := -PRE_ROLL
+var _lead_started_usec := 0
+var _song_started := false
+var _song_length := 0.0
+var _coin_reward := 0
+var _player_process_mode_before_victory := Node.PROCESS_MODE_INHERIT
+var _chart_rng := RandomNumberGenerator.new()
+var _duel_bus_mix_saved := false
+var _previous_music_bus_volume_db := 0.0
+var _previous_sfx_bus_volume_db := 0.0
 
 
 func _ready() -> void:
@@ -169,47 +173,29 @@ func start(enemy: Node, player: Node2D) -> void:
 		_enemy = null
 		_player = null
 		return
-	_begin_round()
+	_start_chart()
 
 
 func _prepare_battle() -> void:
-	_round = 0
 	_combo = 0
+	_score = 0
+	_coin_reward = 0
 	_clear_hold()
-	_total_hits = 0
-	_total_misses = 0
-	_total_feints = 0
 	_refresh_combo()
-	_beat_sec = 60.0 / _bpm_for(_enemy)
-	_penalty = maxi(1, int(_enemy.damage_amount() / 2.0))
-	_enemy_name.text = str(_enemy.get("species")).to_upper()
+	_penalty = MISS_DAMAGE
+	_enemy_name.text = _species_key()
 	_hud = get_tree().current_scene.get_node_or_null("HealthUI")
 	if _hud != null:
 		_hud.visible = false
 	if _player.has_signal("health_changed"):
 		_player.health_changed.connect(_refresh_player_bar)
 	_refresh_player_bar()
-	_start_music()
 	_clear_duelists()
 	_build_duelists()
 	_root.visible = true
 	_root.modulate.a = 1.0
-	if _enemy.has_signal("died"):
-		_enemy.died.connect(_on_enemy_died)
 	if _player.has_signal("died"):
 		_player.died.connect(_on_player_died)
-
-
-func _bpm_for(enemy: Node) -> float:
-	# The species sets the tempo, and the generated track uses the same number.
-	var style := _style()
-	if style.has("bpm"):
-		return float(style["bpm"])
-	var sp := 90.0
-	var d = enemy.get("data")
-	if d is Dictionary:
-		sp = float(d.get("speed", 90.0))
-	return clampf(84.0 + sp * 0.36, 96.0, 150.0)
 
 
 ## Crops the transparent export margin off a Canva PNG and caches the result.
@@ -259,27 +245,22 @@ func _key_letter(file_name: String) -> Texture2D:
 	return atlas
 
 
-## turn_pip.png holds all four sparkles in one strip; slice them apart.
-func _make_pips() -> void:
-	if not _pip_tex.is_empty():
-		return
-	var tex: Texture2D = load(ART_DIR + "turn_pip.png")
-	if tex == null:
-		return
-	var img := tex.get_image()
-	if img == null:
-		return
-	var used := img.get_used_rect()
-	var art := img.get_region(used)
+func _make_beat_markers() -> void:
+	var marker_w := 22.0
+	var marker_gap := 16.0
+	var total := float(BEAT_DOTS) * marker_w \
+			+ float(BEAT_DOTS - 1) * marker_gap
 	for i in BEAT_DOTS:
-		var x0 := int(float(art.get_width()) * i / BEAT_DOTS)
-		var x1 := int(float(art.get_width()) * (i + 1) / BEAT_DOTS)
-		var part := art.get_region(Rect2i(x0, 0, x1 - x0, art.get_height()))
-		var u := part.get_used_rect()
-		var atlas := AtlasTexture.new()
-		atlas.atlas = tex
-		atlas.region = Rect2(used.position + Vector2i(x0, 0) + u.position, u.size)
-		_pip_tex.append(atlas)
+		var marker := ColorRect.new()
+		marker.color = Color(ROW_COLORS[i], 0.85)
+		marker.position = Vector2(
+				576.0 - total * 0.5 + float(i) * (marker_w + marker_gap), 17.0)
+		marker.size = Vector2(marker_w, 10.0)
+		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		marker.pivot_offset = marker.size * 0.5
+		marker.z_index = 5
+		_root.add_child(marker)
+		_beat_dots.append(marker)
 
 
 func _note_tex(kind: int) -> Texture2D:
@@ -327,9 +308,7 @@ func _build() -> void:
 	_init_sfx()
 	_build_highway()
 	_build_hud()
-	_build_enemy_bar()
 	_build_player_bar()
-	_build_turn_overlay()
 
 
 func _build_highway() -> void:
@@ -365,7 +344,7 @@ func _build_highway() -> void:
 			_root.add_child(div)
 
 	# winged skull crest straddling the highway's top edge, sitting just above
-	# the border and small enough to clear the turn pips and the health bars
+	# the border and small enough to clear the beat markers and the health bars
 	var crest := _art("duel_crest.png")
 	if crest != null:
 		var cw := 170.0
@@ -393,27 +372,16 @@ func _build_highway() -> void:
 	_hit_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hit_line)
 
-	# turn pips: four sparkles from the uploaded strip, tucked into the top edge
-	# so the centred health bars have room below them.
-	_make_pips()
-	var dot_w := 22.0
-	var dot_h := 30.0
-	var dot_gap := 16.0
-	var total := float(BEAT_DOTS) * dot_w + float(BEAT_DOTS - 1) * dot_gap
-	for i in _pip_tex.size():
-		var d := TextureRect.new()
-		d.texture = _pip_tex[i]
-		d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		d.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		d.position = Vector2(576.0 - total * 0.5 + float(i) * (dot_w + dot_gap), 8.0)
-		d.size = Vector2(dot_w, dot_h)
-		d.pivot_offset = d.size * 0.5
-		d.modulate = Color(1, 1, 1, 0.85)
-		d.z_index = 5
-		_root.add_child(d)
-		_beat_dots.append(d)
+	_countdown_label = _label("", 22, Color.WHITE)
+	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_countdown_label.position = Vector2(TRACK_X, (TRACK_TOP + JUDGE_Y) * 0.5 - 17.0)
+	_countdown_label.size = Vector2(TRACK_W, 34.0)
+	_countdown_label.z_index = 20
+	_countdown_label.visible = false
+	_root.add_child(_countdown_label)
+
+	# Four beat markers above the rail, retained as a live rhythm cue.
+	_make_beat_markers()
 
 	# judgement keys, one under each lane. The fourth rail has no exported
 	# keycap, so its letter is drawn with the game's own pixel font.
@@ -492,55 +460,6 @@ func _build_hud() -> void:
 	_combo_label.visible = false
 	_combo_label.z_index = 6
 	_root.add_child(_combo_label)
-
-
-func _build_turn_overlay() -> void:
-	_turn_dim = ColorRect.new()
-	_turn_dim.color = Color(0.01, 0.01, 0.02, 0.0)
-	_turn_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_turn_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_turn_dim.z_index = 20
-	_root.add_child(_turn_dim)
-
-	_turn_layer = Control.new()
-	_turn_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_turn_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_turn_layer.modulate.a = 0.0
-	_turn_layer.visible = false
-	_turn_layer.z_index = 21
-	_root.add_child(_turn_layer)
-
-	var title := _art("your_turn_title.png")
-	if title != null:
-		var w := 520.0
-		var h := w * title.get_height() / title.get_width()
-		var t := TextureRect.new()
-		t.texture = title
-		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		t.stretch_mode = TextureRect.STRETCH_SCALE
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		t.position = Vector2(576.0 - w * 0.5, 270.0)
-		t.size = Vector2(w, h)
-		_turn_layer.add_child(t)
-
-	var rule := _art("turn_rule.png")
-	if rule != null:
-		var w := 600.0
-		var h := w * rule.get_height() / rule.get_width()
-		var r := TextureRect.new()
-		r.texture = rule
-		r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		r.stretch_mode = TextureRect.STRETCH_SCALE
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r.position = Vector2(576.0 - w * 0.5, 368.0)
-		r.size = Vector2(w, h)
-		_turn_rule_mat = ShaderMaterial.new()
-		_turn_rule_mat.shader = CENTER_WIPE
-		_turn_rule_mat.set_shader_parameter("progress", 1.0)
-		r.material = _turn_rule_mat
-		_turn_layer.add_child(r)
-
-
 
 func _clear_duelists() -> void:
 	for p in [_player_portrait, _enemy_portrait]:
@@ -628,15 +547,15 @@ func _fit_portrait(node: CanvasItem, img: Image, fw: float, fh: float, is_enemy:
 			centre = Vector2(used.get_center()) - Vector2(fw, fh) * 0.5
 			body_h = float(used.size.y)
 			body_w = float(used.size.x)
-	var scale: float
+	var portrait_scale: float
 	if is_enemy and _duel_box_w > 0:
 		# Fit the enemy inside the player's box: cap both dimensions.
-		scale = clampf(minf(PORTRAIT_H / body_h, _duel_box_w / body_w), 0.5, 12.0)
+		portrait_scale = clampf(minf(PORTRAIT_H / body_h, _duel_box_w / body_w), 0.5, 12.0)
 	else:
 		# Player: sets the shared box, keeps the existing look exactly.
-		scale = clampf(PORTRAIT_H / body_h, 0.5, 12.0)
+		portrait_scale = clampf(PORTRAIT_H / body_h, 0.5, 12.0)
 		_duel_box_w = PORTRAIT_H * body_w / body_h
-	node.scale = Vector2.ONE * scale
+	node.scale = Vector2.ONE * portrait_scale
 	node.set("offset", -centre)
 
 
@@ -663,25 +582,6 @@ func _lunge(which: Node2D, dirn: float) -> void:
 	tw.tween_property(which, "position:x", x, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
-## The duelist whose section just ended throws their weight forward, flashes and
-## settles: the hand-off between turns reads as a move instead of a cut.
-func _turn_pose(which: Node2D) -> void:
-	if which == null or not is_instance_valid(which):
-		return
-	var home: Vector2 = which.get_meta("home_scale", which.scale)
-	var lean := _slump(which)
-	var tint: Color = which.get_meta("tint", Color.WHITE)
-	var tw := create_tween()
-	tw.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(which, "scale", home * Vector2(1.10, 0.93), 0.10)
-	tw.parallel().tween_property(which, "rotation", lean * 2.4, 0.10)
-	tw.parallel().tween_property(which, "modulate", Color(1.45, 1.45, 1.45), 0.10)
-	tw.chain().tween_property(which, "scale", home, 0.26) \
-			.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(which, "rotation", lean, 0.26)
-	tw.parallel().tween_property(which, "modulate", tint, 0.26)
-
-
 ## Forward lean, in radians, that a battered duelist holds.
 func _slump(which: Node2D) -> float:
 	var dirn := -1.0 if bool(which.get_meta("lean_left", false)) else 1.0
@@ -705,14 +605,9 @@ func _apply_battered(which: Node2D, frac: float) -> void:
 	which.set_meta("slump", slump)
 	which.modulate = tint
 	which.rotation = _slump(which)
-
-
-func _build_enemy_bar() -> void:
-	_ebar_fill = _duel_bar(true, false)
-
-
 func _duel_bar(right_aligned: bool, with_frame: bool) -> TextureRect:
 	var bar := Control.new()
+	bar.name = "EnemyHealthBar" if right_aligned else "PlayerHealthBar"
 	# Each bar sits directly over its own duelist.
 	var left := (PORTRAIT_X_ENEMY if right_aligned else PORTRAIT_X_PLAYER) - BAR_W * 0.5
 	bar.offset_left = left
@@ -760,28 +655,71 @@ func _duel_bar(right_aligned: bool, with_frame: bool) -> TextureRect:
 	return fill
 
 
-func _start_music() -> void:
+func _start_music() -> bool:
 	_stop_music()
-	var key := str(_enemy.get("species")).to_lower()
-	var path := "res://audio/battle/%s.wav" % key
-	if not FileAccess.file_exists(path):
-		return
-	var stream: AudioStreamWAV = AudioStreamWAV.load_from_file(path)
+	var species := _species_key()
+	var path := str(DuelData.SONG_BY_SPECIES.get(species, ""))
+	if path.is_empty():
+		push_error("No duel soundtrack is mapped for species: " + species)
+		return false
+	if not ResourceLoader.exists(path):
+		push_error("Battle soundtrack is missing: " + path)
+		return false
+	var stream := load(path) as AudioStream
 	if stream == null:
-		return
-	# Seamless loop: 16-bit mono, so frames = bytes / 2.
-	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	stream.loop_begin = 0
-	stream.loop_end = int(stream.data.size() * 0.5)
+		push_error("Battle soundtrack could not be loaded: " + path)
+		return false
+	_configure_duel_audio_buses()
+	if stream is AudioStreamWAV:
+		stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
+	elif stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:
+		stream.loop = false
 	_music = AudioStreamPlayer.new()
 	_music.stream = stream
 	_music.bus = "Music"
-	_music.volume_db = -7.0
+	_music.volume_db = MUSIC_VOLUME_DB
 	_music.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_music)
-	_music.play()
-	if Audio.has_method("duck_music"):
-		Audio.duck_music(true)
+	_song_length = stream.get_length()
+	_music.finished.connect(_on_song_finished)
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("duck_music"):
+		audio.call("duck_music", true)
+	return true
+
+
+func _ensure_audio_bus(bus_name: String) -> void:
+	if AudioServer.get_bus_index(bus_name) >= 0:
+		return
+	var index := AudioServer.bus_count
+	AudioServer.add_bus(index)
+	AudioServer.set_bus_name(index, bus_name)
+	AudioServer.set_bus_send(index, "Master")
+
+
+func _configure_duel_audio_buses() -> void:
+	_ensure_audio_bus("Music")
+	_ensure_audio_bus("SFX")
+	var music_bus := AudioServer.get_bus_index("Music")
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	if not _duel_bus_mix_saved:
+		_previous_music_bus_volume_db = AudioServer.get_bus_volume_db(music_bus)
+		_previous_sfx_bus_volume_db = AudioServer.get_bus_volume_db(sfx_bus)
+		_duel_bus_mix_saved = true
+	AudioServer.set_bus_volume_db(music_bus, MUSIC_VOLUME_DB)
+	AudioServer.set_bus_volume_db(sfx_bus, SFX_BUS_VOLUME_DB)
+
+
+func _restore_duel_audio_buses() -> void:
+	if not _duel_bus_mix_saved:
+		return
+	var music_bus := AudioServer.get_bus_index("Music")
+	var sfx_bus := AudioServer.get_bus_index("SFX")
+	if music_bus >= 0:
+		AudioServer.set_bus_volume_db(music_bus, _previous_music_bus_volume_db)
+	if sfx_bus >= 0:
+		AudioServer.set_bus_volume_db(sfx_bus, _previous_sfx_bus_volume_db)
+	_duel_bus_mix_saved = false
 
 
 func _stop_music() -> void:
@@ -789,8 +727,237 @@ func _stop_music() -> void:
 		_music.stop()
 		_music.queue_free()
 		_music = null
-	if Audio.has_method("duck_music"):
-		Audio.duck_music(false)
+	var audio := get_node_or_null("/root/Audio")
+	if audio != null and audio.has_method("duck_music"):
+		audio.call("duck_music", false)
+
+
+func _start_chart() -> void:
+	_song_started = false
+	if not _start_music():
+		call_deferred("_end", &"aborted")
+		return
+	_pattern.clear()
+	var species := _species_key()
+	var beatmap_path := str(DuelData.BEATMAP_BY_SPECIES.get(species, ""))
+	var rows := _load_beatmap(beatmap_path, species)
+	_beat_sec = _estimate_beat_seconds(rows)
+	_build_chart_pattern(rows)
+	_build_black_pattern(rows)
+	_judged.clear()
+	for _note in _pattern:
+		_judged.append(false)
+	_black_judged.clear()
+	for _note in _black_pattern:
+		_black_judged.append(false)
+	_build_notes()
+	_build_black_notes()
+	_lead_started_usec = Time.get_ticks_usec()
+	_chart_time = -PRE_ROLL
+	_song_started = false
+	if _countdown_label != null:
+		_countdown_label.text = ""
+		_countdown_label.visible = false
+	var first_note_time := float(_pattern[0]["time"]) if not _pattern.is_empty() else -1.0
+	print(("duel head start species=%s delay=%.1fs first_note=%.3fs "
+			+ "Music=%.1fdB SFX=%.1fdB")
+			% [species, PRE_ROLL, first_note_time,
+			MUSIC_VOLUME_DB, SFX_BUS_VOLUME_DB])
+	print(("duel chart species=%s song=%s beatmap=%s rows=%d normal=%d "
+			+ "holds=%d black=%d song_length=%.3fs")
+			% [species, str(DuelData.SONG_BY_SPECIES[species]), beatmap_path,
+			rows.size(), _pattern.size() - _hold_count(), _hold_count(),
+			_black_pattern.size(), _song_length])
+	for note in _pattern:
+		if note.has("hold_seconds"):
+			print("hold lane=%d start=%.3f end=%.3f"
+					% [int(note["lane"]), float(note["time"]),
+					float(note["time"]) + float(note["hold_seconds"])])
+	var black_times: Array[String] = []
+	for note in _black_pattern:
+		black_times.append("%.3f" % float(note["time"]))
+	print("black note times: ", ", ".join(black_times))
+	_validate_hold_clearance()
+
+
+func _species_key() -> String:
+	if _enemy != null and is_instance_valid(_enemy) and bool(_enemy.get("boss")):
+		return "BOSS"
+	var species := str(_enemy.get("species")).to_upper() if _enemy != null else ""
+	return "BOSS" if species == "LICH_KING" else species
+
+
+func _load_beatmap(path: String, species: String) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if path.is_empty():
+		push_error("No beatmap is mapped for species: " + species)
+		return result
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		push_error("Duel beatmap could not be opened: " + path)
+		return result
+	var header := file.get_csv_line()
+	var seconds_column := header.find("seconds")
+	if seconds_column < 0:
+		push_error("Duel beatmap has no seconds column: " + path)
+		return result
+	var row_number := 1
+	while not file.eof_reached():
+		var row := file.get_csv_line()
+		row_number += 1
+		if row.size() == 1 and row[0].is_empty():
+			continue
+		if seconds_column >= row.size() or not row[seconds_column].is_valid_float():
+			push_warning("Ignoring malformed %s beatmap row %d."
+					% [species, row_number])
+			continue
+		var seconds := row[seconds_column].to_float()
+		if is_nan(seconds) or is_inf(seconds) or seconds < 0.0 \
+				or seconds >= _song_length:
+			push_warning("Ignoring out-of-range %s beatmap time on row %d."
+					% [species, row_number])
+			continue
+		result.append({"time": seconds})
+	result.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["time"]) < float(b["time"]))
+	print("%s beatmap: %d valid note rows" % [species, result.size()])
+	return result
+
+
+func _estimate_beat_seconds(rows: Array[Dictionary]) -> float:
+	var gaps: Array[float] = []
+	for i in range(1, rows.size()):
+		var gap := float(rows[i]["time"]) - float(rows[i - 1]["time"])
+		if gap > 0.0:
+			gaps.append(gap)
+	if gaps.is_empty():
+		return 0.6
+	gaps.sort()
+	return gaps[gaps.size() / 2]
+
+
+func _build_chart_pattern(rows: Array[Dictionary]) -> void:
+	if rows.is_empty():
+		push_warning("Duel beatmap has no valid note rows for " + _species_key())
+		return
+	var stable_hash := 0
+	for byte in _species_key().to_ascii_buffer():
+		stable_hash = int((stable_hash * 31 + byte) % 2147483647)
+	_chart_rng.seed = CHART_SEED + stable_hash
+	var lane_counts: Array[int] = [0, 0, 0, 0]
+	var previous_lanes: Array[int] = []
+	var active_hold_ends: Array[float] = [-1.0, -1.0, -1.0, -1.0]
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var time := float(row["time"])
+		var active_hold_count := 0
+		for hold_end in active_hold_ends:
+			if time <= hold_end:
+				active_hold_count += 1
+		var allowed: Array[int] = []
+		for lane in LANES:
+			if time <= active_hold_ends[lane]:
+				continue
+			if previous_lanes.size() >= 2 \
+					and previous_lanes[-1] == lane \
+					and previous_lanes[-2] == lane:
+				continue
+			allowed.append(lane)
+		if allowed.is_empty():
+			for lane in LANES:
+				if time > active_hold_ends[lane]:
+					allowed.append(lane)
+		var minimum_count := 2147483647
+		for lane in allowed:
+			minimum_count = mini(minimum_count, lane_counts[lane])
+		var balanced: Array[int] = []
+		for lane in allowed:
+			if lane_counts[lane] == minimum_count:
+				balanced.append(lane)
+		var lane := balanced[_chart_rng.randi_range(0, balanced.size() - 1)]
+		lane_counts[lane] += 1
+		previous_lanes.append(lane)
+		if previous_lanes.size() > 2:
+			previous_lanes.pop_front()
+		var note := {"time": time, "lane": lane}
+		var eligible := i >= 4 and i + HOLD_MIN_BEATS < rows.size() \
+				and time > active_hold_ends[lane] \
+				and active_hold_count < LANES - 1
+		if eligible and _chart_rng.randf() < HOLD_CHANCE:
+			var beats := _chart_rng.randi_range(HOLD_MIN_BEATS, HOLD_MAX_BEATS)
+			var end_index := i + beats
+			if end_index < rows.size():
+				var end_time := float(rows[end_index]["time"])
+				var hold_seconds := end_time - time
+				if hold_seconds > 0.0 and end_time <= _song_length - 2.0:
+					note["hold_seconds"] = hold_seconds
+					active_hold_ends[lane] = end_time
+		_pattern.append(note)
+
+
+func _build_black_pattern(rows: Array[Dictionary]) -> void:
+	_black_pattern.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var last_black := -BLACK_NOTE_MIN_GAP
+	for i in range(rows.size() - 1):
+		var start := float(rows[i]["time"])
+		var end := float(rows[i + 1]["time"])
+		var time := (start + end) * 0.5
+		if time <= 0.0 or time >= _song_length - 2.0 \
+				or time - last_black < BLACK_NOTE_MIN_GAP \
+				or rng.randf() >= BLACK_NOTE_CHANCE:
+			continue
+		var candidates: Array[int] = [0, 1, 2, 3]
+		for candidate_index in range(candidates.size() - 1, -1, -1):
+			var lane: int = candidates[candidate_index]
+			var blocked := false
+			for normal in _pattern:
+				if int(normal["lane"]) == lane \
+						and absf(float(normal["time"]) - time) <= 0.3:
+					blocked = true
+					break
+				if normal.has("hold_seconds") and int(normal["lane"]) == lane \
+						and time >= float(normal["time"]) \
+						and time <= float(normal["time"]) + float(normal["hold_seconds"]):
+					blocked = true
+					break
+			if blocked:
+				candidates.remove_at(candidate_index)
+		if candidates.is_empty():
+			continue
+		var lane := candidates[rng.randi_range(0, candidates.size() - 1)]
+		_black_pattern.append({"time": time, "lane": lane})
+		last_black = time
+
+
+func _hold_count() -> int:
+	var count := 0
+	for note in _pattern:
+		if note.has("hold_seconds"):
+			count += 1
+	return count
+
+
+func _validate_hold_clearance() -> void:
+	for hold in _pattern:
+		if not hold.has("hold_seconds"):
+			continue
+		var lane: int = int(hold["lane"])
+		var start: float = float(hold["time"])
+		var end: float = start + float(hold["hold_seconds"])
+		for note in _pattern:
+			if note == hold:
+				continue
+			if int(note["lane"]) == lane and float(note["time"]) >= start \
+					and float(note["time"]) <= end:
+				push_error("Normal note overlaps hold lane %d (%.3f-%.3f)."
+						% [lane, start, end])
+		for black in _black_pattern:
+			if int(black["lane"]) == lane and float(black["time"]) >= start \
+					and float(black["time"]) <= end:
+				push_error("Black note overlaps hold lane %d (%.3f-%.3f)."
+						% [lane, start, end])
 
 
 func _init_sfx() -> void:
@@ -799,13 +966,13 @@ func _init_sfx() -> void:
 	for i in SFX_POOL:
 		var p := AudioStreamPlayer.new()
 		p.bus = "SFX"
-		p.volume_db = -4.0
+		p.volume_db = HIT_SFX_VOLUME_DB
 		p.process_mode = Node.PROCESS_MODE_ALWAYS
 		add_child(p)
 		_sfx.append(p)
 
 
-func _play_sfx(path: String) -> void:
+func _play_sfx(path: String, volume_db: float = HIT_SFX_VOLUME_DB) -> void:
 	if _sfx.is_empty():
 		return
 	var stream := _sfx_cache.get(path) as AudioStreamWAV
@@ -819,10 +986,12 @@ func _play_sfx(path: String) -> void:
 	for p in _sfx:
 		if not p.playing:
 			p.stream = stream
+			p.volume_db = volume_db
 			p.play()
 			return
 	# All players busy: steal the first rather than drop the sound.
 	_sfx[0].stream = stream
+	_sfx[0].volume_db = volume_db
 	_sfx[0].play()
 
 
@@ -838,14 +1007,6 @@ func _refresh_player_bar(_cur: int = 0, _mx: int = 0) -> void:
 	_apply_battered(_player_portrait, _p_target)
 
 
-func _refresh_enemy_bar() -> void:
-	if _enemy == null or not is_instance_valid(_enemy):
-		return
-	_e_target = clampf(float(int(_enemy.get("health")))
-			/ float(maxi(int(_enemy.get("max_health")), 1)), 0.0, 1.0)
-	_apply_battered(_enemy_portrait, _e_target)
-
-
 func _apply_fills(fill: TextureRect, frac: float) -> void:
 	if fill == null:
 		return
@@ -854,305 +1015,24 @@ func _apply_fills(fill: TextureRect, frac: float) -> void:
 	fill.visible = w >= 2.0
 
 
-# ---------------------------------------------------------------- rounds
-
-func _begin_round() -> void:
-	_round += 1
-	_demo = _make_pattern(_round)
-	_enter_phase(P.DEMO)
-
-
-## Each species has its own tempo, phrasing and answer, so no two duels read the
-## same on the rail. `density` decides how many beats carry a note, `offbeat`
-## how often one lands on the "and", `holds` how often an attack becomes a long
-## note, and `answer` is how the enemy's phrase comes back at the player - the
-## reply is a variation, never a copy.
-##
-## `tier` is how hard the duelist fights: a higher tier adds notes to every
-## phrase (so the section runs longer) and lands double notes a round earlier.
-##
-## `hold_beats` is how long the long notes last, in beats: the hard duellists
-## hand you a whole bar to finish.
-##
-## `bpm` must match tools/gen_battle_music.py: the notes fall on that grid.
-const SPECIES_STYLE := {
-	"rat": {"bpm": 124, "bonus": 1, "tier": 1, "density": 0.95, "offbeat": 0.30,
-		"holds": 0, "hold_beats": 2, "rest_bias": 0.00, "answer": "mirror"},
-	"slime": {"bpm": 128, "bonus": 0, "tier": 2, "density": 0.70, "offbeat": 0.05,
-		"holds": 3, "hold_beats": 3, "rest_bias": 0.12, "answer": "heavy"},
-	"bat": {"bpm": 144, "bonus": 0, "tier": 2, "density": 0.86, "offbeat": 0.55,
-		"holds": 4, "hold_beats": 3, "rest_bias": 0.04, "answer": "echo"},
-	"mushroom": {"bpm": 112, "bonus": -1, "tier": 1, "density": 0.62, "offbeat": 0.10,
-		"holds": 2, "hold_beats": 2, "rest_bias": 0.16, "answer": "sparse"},
-	"flying_eye": {"bpm": 134, "bonus": 0, "tier": 2, "density": 0.80, "offbeat": 0.25,
-		"holds": 4, "hold_beats": 3, "rest_bias": 0.14, "answer": "retro"},
-	"goblin": {"bpm": 140, "bonus": 1, "tier": 2, "density": 0.92, "offbeat": 0.15,
-		"holds": 0, "hold_beats": 2, "rest_bias": 0.00, "answer": "shift"},
-	"mimic": {"bpm": 156, "bonus": 0, "tier": 3, "density": 0.78, "offbeat": 0.40,
-		"holds": 3, "hold_beats": 4, "rest_bias": 0.06, "answer": "bait"},
-	"skeleton": {"bpm": 150, "bonus": 0, "tier": 3, "density": 0.88, "offbeat": 0.20,
-		"holds": 2, "hold_beats": 4, "rest_bias": 0.03, "answer": "chord"},
-}
-
-
-func _style() -> Dictionary:
-	if _enemy != null and is_instance_valid(_enemy):
-		var key := str(_enemy.get("species")).to_lower()
-		if SPECIES_STYLE.has(key):
-			return SPECIES_STYLE[key]
-	return {}
-
-
-## One note. `hold` is only written when the note is long, because `has("hold")`
-## is what makes the rail draw a body behind the head.
-func _note(beat: float, t: int, hold := 0.0) -> Dictionary:
-	var d := {"beat": beat, "type": t}
-	if hold > 0.0:
-		d["hold"] = hold
-	return d
-
-
-func _set_pattern(arr: Array) -> void:
-	_pattern = arr
-	_pattern_last_beat = 0.0
-	for n in arr:
-		# A long note runs to its tail, so the phrase must wait for it.
-		_pattern_last_beat = maxf(_pattern_last_beat,
-				float(n["beat"]) + float(n.get("hold", 0.0)))
-
-
-## How long a phrase may run, in beats. Always a whole number of bars, so the
-## section ends on a bar line and the next one starts on one too: the music and
-## the rail share the same grid. Harder duelists take more bars, and the boss
-## of a room takes one more again.
-func _phrase_len(r: int) -> int:
-	var style := _style()
-	var extra := int(style.get("tier", 1)) - 1
-	if _enemy != null and is_instance_valid(_enemy) and bool(_enemy.get("boss")):
-		extra += 1
-	var bars := clampi(1 + (r + int(style.get("bonus", 0)) + extra) / 4, 1, 3)
-	return bars * 4
-
-
-## The enemy's phrase. Gaps are deliberate: a beat with no note is what the ear
-## remembers, and it keeps the phrase from reading as a metronome.
-func _make_pattern(r: int) -> Array:
-	var style := _style()
-	var n := _phrase_len(r)
-	var density: float = float(style.get("density", 0.88))
-	var offbeat: float = float(style.get("offbeat", 0.12))
-	var rest_bias: float = float(style.get("rest_bias", 0.0))
-	var arr: Array = []
-	for i in n:
-		if i > 0 and randf() > density:
-			continue
-		var t := ATTACK
-		var roll := randf()
-		if roll < 0.24 + rest_bias:
-			t = IDLE
-		elif roll < 0.42:
-			t = FEINT
-		elif roll < 0.50:
-			t = HEAVY
-		var beat := float(i)
-		if i > 0 and randf() < offbeat:
-			beat += 0.5
-		arr.append(_note(beat, t))
-	# At least two attacks: otherwise a round could be cleared by never pressing.
-	var attacks := 0
-	for note in arr:
-		if int(note["type"]) == ATTACK:
-			attacks += 1
-	for i in arr.size():
-		if attacks >= 2:
-			break
-		if int(arr[i]["type"]) != ATTACK:
-			arr[i]["type"] = ATTACK
-			attacks += 1
-	# Long notes: one bar you can actually finish. The candidate with the most
-	# room in its lane wins, so the tail never lands on the next note.
-	var every := int(style.get("holds", 3))
-	var hold_beats := float(style.get("hold_beats", 2))
-	if every > 0:
-		var best := -1
-		var best_room := 0.0
-		var seen := 0
-		for i in arr.size():
-			if int(arr[i]["type"]) != ATTACK:
-				continue
-			seen += 1
-			if seen % every != 1 or i >= arr.size() - 1:
-				continue
-			var room := _lane_room(arr, i)
-			if room > best_room:
-				best_room = room
-				best = i
-		if best >= 0:
-			arr[best]["hold"] = minf(hold_beats, maxf(1.0, best_room - 0.5))
-	_fit_holds(arr)
-	return arr
-
-
-## Beats of clear space in a note's own lane before the next note lands there.
-func _lane_room(arr: Array, i: int) -> float:
-	var beat := float(arr[i]["beat"])
-	for j in range(i + 1, arr.size()):
-		if int(arr[j]["type"]) != int(arr[i]["type"]):
-			continue
-		return float(arr[j]["beat"]) - beat
-	return 99.0
-
-
-## Keeps every long note clear of the next note in its own lane, so a bar can
-## always be finished without cutting off a note the player still owes.
-func _fit_holds(arr: Array) -> void:
-	for i in arr.size():
-		if not arr[i].has("hold"):
-			continue
-		var beat := float(arr[i]["beat"])
-		var length := float(arr[i]["hold"])
-		for j in range(i + 1, arr.size()):
-			if int(arr[j]["type"]) != int(arr[i]["type"]):
-				continue
-			length = minf(length, maxf(1.0, float(arr[j]["beat"]) - beat - 0.5))
-			break
-		arr[i]["hold"] = length
-
-
-## The player's section: the same phrase, answered - never echoed. Which
-## variation depends on the species, and later rounds add double notes.
-func _make_reply(demo: Array, r: int) -> Array:
-	var kind := str(_style().get("answer", "shift"))
-	var out: Array = []
-	match kind:
-		"mirror":
-			# Attack answers feint, and the other way round.
-			for n in demo:
-				out.append(_note(float(n["beat"]), LANES - 1 - int(n["type"]),
-						float(n.get("hold", 0.0))))
-		"retro":
-			# Played backwards: the phrase lands tail-first.
-			var last: float = 0.0
-			for n in demo:
-				last = maxf(last, float(n["beat"]))
-			for n in demo:
-				out.append(_note(last - float(n["beat"]), int(n["type"])))
-		"echo":
-			# Each note is answered half a beat later in the next lane.
-			for n in demo:
-				var t := int(n["type"])
-				out.append(_note(float(n["beat"]), t))
-				out.append(_note(float(n["beat"]) + 0.5, (t + 1) % LANES))
-		"sparse":
-			# Half the phrase, but every survivor is a long note.
-			for i in demo.size():
-				if i % 2 != 0:
-					continue
-				out.append(_note(float(demo[i]["beat"]), int(demo[i]["type"]), 1.0))
-		"heavy":
-			# Half the phrase, each strike landing with a partner.
-			for i in demo.size():
-				if i % 2 != 0:
-					continue
-				var b := float(demo[i]["beat"])
-				var t := int(demo[i]["type"])
-				out.append(_note(b, t))
-				out.append(_note(b, (t + 2) % LANES))
-		"bait":
-			# Rests and feints trade keys: the rail has to be read again, memory
-			# of the demo's keys will get you hit.
-			for n in demo:
-				var t := int(n["type"])
-				if t == IDLE:
-					t = FEINT
-				elif t == FEINT:
-					t = IDLE
-				out.append(_note(float(n["beat"]), t, float(n.get("hold", 0.0))))
-		"chord":
-			# Marched back mirrored, then struck in a pair at the end.
-			for n in demo:
-				out.append(_note(float(n["beat"]), LANES - 1 - int(n["type"])))
-			if not out.is_empty():
-				var last: Dictionary = out[out.size() - 1]
-				out.append(_note(float(last["beat"]), (int(last["type"]) + 1) % LANES))
-		_:
-			# Shifted onto the off-beat, with a grace note on the end.
-			for n in demo:
-				out.append(_note(float(n["beat"]) + 0.5, int(n["type"])))
-			if not out.is_empty():
-				out.append(_note(float(out[out.size() - 1]["beat"]) + 1.0, ATTACK))
-	# Later rounds are the challenge: a second lane struck on the same beat, so
-	# the player has to press two keys in one breath. Harder duelists start it a
-	# round earlier, and their doubles land more often.
-	var double_from := 4 - maxi(1, int(_style().get("tier", 1)))
-	var double_odds := 0.28 + 0.08 * float(_style().get("tier", 1))
-	if r >= double_from:
-		var extra: Array = []
-		for n in out:
-			if randf() < double_odds:
-				var t := (int(n["type"]) + 1) % LANES
-				if not _has_note(out, float(n["beat"]), t):
-					extra.append(_note(float(n["beat"]), t))
-		out.append_array(extra)
-		# A round that promises doubles must actually contain one.
-		if not _has_double(out) and not out.is_empty():
-			var i := out.size() / 2
-			var base: Dictionary = out[i]
-			for step in [1, 2]:
-				var t: int = (int(base["type"]) + int(step)) % LANES
-				if not _has_note(out, float(base["beat"]), t):
-					out.append(_note(float(base["beat"]), t))
-					break
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a["beat"]) < float(b["beat"]))
-	_fit_holds(out)
-	# A reply that happens to match the phrase is a copy: nudge one note off the
-	# grid so the section can never be played from memory alone.
-	if _signature(out) == _signature(demo) and not out.is_empty():
-		out[0]["beat"] = float(out[0]["beat"]) + 0.5
-	return out
-
-
-func _has_note(arr: Array, beat: float, t: int) -> bool:
-	for n in arr:
-		if int(n["type"]) == t and is_equal_approx(float(n["beat"]), beat):
-			return true
-	return false
-
-
-## True when two different lanes are struck on the same beat.
-func _has_double(arr: Array) -> bool:
-	for i in arr.size():
-		for j in range(i + 1, arr.size()):
-			if is_equal_approx(float(arr[i]["beat"]), float(arr[j]["beat"])) \
-					and int(arr[i]["type"]) != int(arr[j]["type"]):
-				return true
-	return false
-
-
-func _signature(arr: Array) -> String:
-	var parts: PackedStringArray = []
-	for n in arr:
-		parts.append("%.2f:%d" % [float(n["beat"]), int(n["type"])])
-	return ",".join(parts)
+# ---------------------------------------------------------------- CSV charts
 
 
 func _build_notes() -> void:
 	_clear_notes()
 	for i in _pattern.size():
-		var t: int = int(_pattern[i]["type"])
+		var t: int = int(_pattern[i]["lane"])
 		var n := Control.new()
 		n.size = Vector2(NOTE_SIZE, NOTE_SIZE)
 		n.pivot_offset = n.size * 0.5
 		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		n.visible = false
 
-		# Long notes get a body trailing above the head, added first so the
-		# glyph draws on top of it.
-		if _pattern[i].has("hold"):
+		if _pattern[i].has("hold_seconds"):
 			var hc: Color = ROW_COLORS[t]
 			var body := ColorRect.new()
 			body.name = "HoldBody"
-			body.color = Color(hc.r, hc.g, hc.b, 0.45)
+			body.color = Color(hc.r, hc.g, hc.b, 0.65)
 			body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			n.add_child(body)
 			var cap := ColorRect.new()
@@ -1178,109 +1058,65 @@ func _build_notes() -> void:
 		_notes.append(n)
 
 
+func _build_black_notes() -> void:
+	for info in _black_pattern:
+		var note := Panel.new()
+		note.name = "BlackNote"
+		note.size = Vector2(40.0, 40.0)
+		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		note.visible = false
+		var style := StyleBoxFlat.new()
+		style.bg_color = Color.BLACK
+		style.border_color = Color("#d9e3ed")
+		style.set_border_width_all(3)
+		style.set_corner_radius_all(2)
+		note.add_theme_stylebox_override("panel", style)
+		_root.add_child(note)
+		_black_notes.append(note)
+
+
 func _clear_notes() -> void:
 	for n in _notes:
 		if is_instance_valid(n):
 			n.queue_free()
 	_notes.clear()
-
-
-func _enter_phase(p: int) -> void:
-	_phase = p
-	_phase_time = 0.0
-	# The player's turn is the answer, not the echo: the phrase changes here.
-	# The enemy's turn plays the phrase it was given.
-	if p == P.PLAYER and not _demo.is_empty():
-		_set_pattern(_make_reply(_demo, _round))
-		_build_notes()
-	elif p == P.DEMO:
-		_set_pattern(_demo)
-		_build_notes()
-	_judged.clear()
-	for i in _pattern.size():
-		_judged.append(false)
-	_dmg_dealt = 0
-	_hits = 0
-	_phase_hits = 0
-	_misses = 0
-	_feints = 0
-	_clear_hold()
-	_feedback.text = ""
-	if p == P.PLAYER:
-		# The splash gets a fixed two seconds, so give the player phase a
-		# count-in long enough that the first note still lands after it.
-		_lead = LEAD
-		_show_turn_banner()
-	else:
-		_lead = LEAD
-		_hide_turn_banner()
-	for i in _notes.size():
-		var n: Control = _notes[i]
-		n.scale = Vector2.ONE
-		n.modulate = Color.WHITE
-	_refresh_enemy_bar()
-
-
-func _show_turn_banner() -> void:
-	if _turn_layer == null:
-		return
-	if _turn_tween != null and _turn_tween.is_valid():
-		_turn_tween.kill()
-	_turn_layer.visible = true
-	_turn_layer.modulate.a = 0.0
-	_turn_dim.color.a = 0.0
-	if _turn_rule_mat != null:
-		_turn_rule_mat.set_shader_parameter("progress", 0.0)
-	# Fade in, wipe the rule out from its centre diamond, hold for the splash's
-	# full duration, then clear before the first note reaches the judge line.
-	# The splash never runs past the count-in, or it would cover the first note.
-	var sec := minf(TURN_BANNER_SEC, _lead * _beat_sec - 0.25)
-	var hold := maxf(0.1, sec - TURN_FADE_IN - TURN_FADE_OUT)
-	_turn_tween = create_tween()
-	_turn_tween.tween_property(_turn_layer, "modulate:a", 1.0, TURN_FADE_IN)
-	_turn_tween.parallel().tween_property(_turn_dim, "color:a", 0.55, TURN_FADE_IN)
-	if _turn_rule_mat != null:
-		var wipe := _turn_tween.parallel().tween_property(_turn_rule_mat,
-				"shader_parameter/progress", 1.0, TURN_RULE_WIPE)
-		wipe.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_turn_tween.tween_interval(hold)
-	_turn_tween.tween_property(_turn_layer, "modulate:a", 0.0, TURN_FADE_OUT)
-	_turn_tween.parallel().tween_property(_turn_dim, "color:a", 0.0, TURN_FADE_OUT)
-	if _turn_rule_mat != null:
-		_turn_tween.parallel().tween_property(_turn_rule_mat,
-				"shader_parameter/progress", 0.0, TURN_FADE_OUT)
-	_turn_tween.tween_callback(func() -> void:
-		if _turn_layer != null:
-			_turn_layer.visible = false)
-
-
-func _hide_turn_banner() -> void:
-	if _turn_tween != null and _turn_tween.is_valid():
-		_turn_tween.kill()
-	if _turn_layer != null:
-		_turn_layer.visible = false
-		_turn_layer.modulate.a = 0.0
-	if _turn_dim != null:
-		_turn_dim.color = Color(0.01, 0.01, 0.02, 0.0)
+	for n in _black_notes:
+		if is_instance_valid(n):
+			n.queue_free()
+	_black_notes.clear()
 
 
 func _note_time(i: int) -> float:
-	# Notes carry their own beat, so half-beat and gapped phrases both work.
-	return (float(_pattern[i]["beat"]) + _lead) * _beat_sec
-
-
-func _phase_end() -> float:
-	# The phrase always runs to the next bar line, so the music keeps its grid.
-	var bars := ceilf(maxf(_pattern_last_beat, 1.0) / 4.0)
-	return (bars * 4.0 + _lead) * _beat_sec
+	return float(_pattern[i]["time"])
 
 
 func _process(delta: float) -> void:
 	if not _active or _ending or _transition_running():
 		return
-	_phase_time += delta
+	if _song_started:
+		_chart_time = _music.get_playback_position() \
+				+ AudioServer.get_time_since_last_mix() \
+				- AudioServer.get_output_latency()
+	else:
+		var lead_elapsed := float(Time.get_ticks_usec() - _lead_started_usec) / 1000000.0
+		_chart_time = -PRE_ROLL + lead_elapsed
+		if _chart_time >= 0.0:
+			_chart_time = 0.0
+			_song_started = true
+			if _countdown_label != null:
+				_countdown_label.visible = false
+			_music.play()
+			print("duel song started at chart time 0.000s")
+		else:
+			_update_countdown()
+	if _song_started and _player != null and is_instance_valid(_player) \
+			and int(_player.get("health")) <= 0:
+		_stop_music()
+		_end(&"defeat")
+		return
 
-	var bp := fmod(_phase_time, _beat_sec) / _beat_sec
+	var positive_time := maxf(_chart_time, 0.0)
+	var bp := fmod(positive_time, _beat_sec) / _beat_sec
 	var ease_bp := pow(1.0 - bp, 2.0)
 	_hit_line.modulate.a = 0.35 + 0.65 * ease_bp
 	_hit_glow.modulate.a = 0.28 + 1.15 * ease_bp
@@ -1290,108 +1126,123 @@ func _process(delta: float) -> void:
 		_player_portrait.position.y = PORTRAIT_Y + sin(_bob * 2.4) * 3.0
 	if _enemy_portrait != null and is_instance_valid(_enemy_portrait):
 		_enemy_portrait.position.y = PORTRAIT_Y + sin(_bob * 2.1 + 1.3) * 3.0
-	# bars glide toward their new value instead of snapping
+	# The player's health bar glides toward its new value instead of snapping.
 	var k := 1.0 - exp(-delta * 9.0)
 	_p_show = lerpf(_p_show, _p_target, k)
-	_e_show = lerpf(_e_show, _e_target, k)
 	_apply_fills(_pbar_fill, _p_show)
-	_apply_fills(_ebar_fill, _e_show)
 
-	# turn indicator: the active round's sparkle is red and breathes with the beat
-	var turn_i := maxi(0, _round - 1) % BEAT_DOTS
-	if turn_i != _turn_last:
-		_turn_last = turn_i
-		for i in _beat_dots.size():
-			var d: Control = _beat_dots[i]
-			var tw := create_tween()
-			tw.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			tw.tween_property(d, "scale", Vector2(1.35, 1.35) if i == turn_i else Vector2.ONE, 0.22)
+	var beat_marker := int(floor(positive_time / _beat_sec)) % BEAT_DOTS
 	for i in _beat_dots.size():
-		if i == turn_i:
-			var pulse := 0.65 + 0.35 * sin(_phase_time * TAU / _beat_sec)
-			_beat_dots[i].modulate = Color(RED, pulse)
+		if i == beat_marker:
+			var pulse := 0.65 + 0.35 * sin(positive_time * TAU / _beat_sec)
+			_beat_dots[i].modulate = Color(ROW_COLORS[i], pulse)
 		else:
 			_beat_dots[i].modulate = Color(1.0, 1.0, 1.0, 0.85)
 
-	match _phase:
-		P.DEMO:
-			for i in _pattern.size():
-				if not _judged[i] and _phase_time >= _note_time(i):
-					_judged[i] = true
-					_burst(i, Color(1.6, 1.6, 1.6))
-					_lunge(_enemy_portrait, -1.0)
-			if _phase_time > _phase_end():
-				_turn_pose(_enemy_portrait)
-				_enter_phase(P.PLAYER)
-		P.PLAYER:
-			if _phase_time > _phase_end():
-				_finish_player()
-		P.RESULT:
-			# One whole bar of pause, so the next phrase still starts on a bar line.
-			if _phase_time > _beat_sec * 4.0:
-				if is_instance_valid(_enemy) and int(_enemy.get("health")) > 0:
-					_begin_round()
-				else:
-					_end()
-
-	if _phase == P.PLAYER:
-		_tick_hold()
+	_tick_missed_notes()
+	_tick_hold()
 	_update_notes()
+	_update_black_notes()
+
+
+func _update_countdown() -> void:
+	if _countdown_label == null:
+		return
+	var remaining := -_chart_time
+	if remaining > START_DELAY or remaining <= 0.0:
+		_countdown_label.visible = false
+		return
+	var count := int(ceil(remaining))
+	if count >= 1 and count <= 3:
+		_countdown_label.text = str(count)
+		_countdown_label.visible = true
+	else:
+		_countdown_label.visible = false
 
 
 func _update_notes() -> void:
+	var visual_time := _chart_time - CHART_SYNC_OFFSET
 	for i in _notes.size():
 		var n: Control = _notes[i]
 		if not is_instance_valid(n):
 			continue
-		if _phase == P.RESULT:
+		var t: int = int(_pattern[i]["lane"])
+		var broken := bool(_pattern[i].get("broken", false))
+		if _judged[i] and i != _hold_note \
+				and (not broken or visual_time > _note_time(i)
+				+ float(_pattern[i].get("hold_seconds", 0.0)) + 0.5):
 			n.visible = false
 			continue
-		var t: int = int(_pattern[i]["type"])
 		if i == _hold_note:
-			# Held: the head sticks to the judge line while the body drains.
 			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, JUDGE_Y - NOTE_SIZE * 0.5)
 			n.visible = true
 		else:
-			var y := JUDGE_Y - (_note_time(i) - _phase_time) * SPEED
+			var y := JUDGE_Y - (_note_time(i) - visual_time) * SPEED
 			n.position = Vector2(LANE_CENTER[t] - NOTE_SIZE * 0.5, y - NOTE_SIZE * 0.5)
-			n.visible = y > TRACK_TOP - 8.0 and y < JUDGE_Y + NOTE_SIZE
+			n.visible = y > TRACK_TOP - 8.0 and y < JUDGE_Y + NOTE_SIZE \
+					and (not _judged[i] or broken)
 		_layout_hold(i, n)
 
 
 func _layout_hold(i: int, n: Control) -> void:
-	# Re-glue the long-note body to the head every frame and match its visibility.
 	var body := n.get_node_or_null("HoldBody") as ColorRect
 	if body == null:
 		return
-	var h := float(_pattern[i]["hold"]) * _beat_sec * SPEED
+	var visual_time := _chart_time - CHART_SYNC_OFFSET
+	var duration := float(_pattern[i]["hold_seconds"])
+	var h := duration * SPEED
 	if i == _hold_note:
-		# Drain the body as the tail approaches so the hold is visibly held.
-		var tail_t: float = _note_time(i) + float(_pattern[i]["hold"]) * _beat_sec
-		h = maxf(0.0, (tail_t - _phase_time) * SPEED)
+		var tail_t: float = _note_time(i) + duration
+		h = maxf(0.0, (tail_t - visual_time) * SPEED)
 	var x := NOTE_SIZE * 0.5 - 13.0
-	# Never let the tail poke above the highway frame.
 	var head_y: float = n.position.y + NOTE_SIZE * 0.5
 	h = minf(h, maxf(0.0, head_y - TRACK_TOP))
 	body.position = Vector2(x, NOTE_SIZE * 0.5 - h)
 	body.size = Vector2(26.0, h)
 	body.visible = n.visible
+	if bool(_pattern[i].get("broken", false)):
+		body.color = Color(0.32, 0.34, 0.38, 0.72)
+	elif i == _hold_note:
+		var rail_color: Color = ROW_COLORS[int(_pattern[i]["lane"])]
+		body.color = Color(minf(rail_color.r * 1.45, 1.0),
+				minf(rail_color.g * 1.45, 1.0),
+				minf(rail_color.b * 1.45, 1.0), 0.95)
 	var cap := n.get_node_or_null("HoldCap") as ColorRect
 	if cap != null:
 		cap.position = Vector2(x, NOTE_SIZE * 0.5 - h)
 		cap.size = Vector2(26.0, 3.0)
 		cap.visible = n.visible
+		if bool(_pattern[i].get("broken", false)):
+			cap.color = Color("#d8a1a1")
+
+
+func _update_black_notes() -> void:
+	if not _song_started:
+		for note in _black_notes:
+			if is_instance_valid(note):
+				note.visible = false
+		return
+	var visual_time := _chart_time - CHART_SYNC_OFFSET
+	for i in _black_pattern.size():
+		var note: Control = _black_notes[i]
+		if _black_judged[i] or visual_time > float(_black_pattern[i]["time"]) + GOOD_WINDOW:
+			note.visible = false
+			continue
+		var lane: int = int(_black_pattern[i]["lane"])
+		var y := JUDGE_Y - (float(_black_pattern[i]["time"]) - visual_time) * SPEED
+		note.position = Vector2(LANE_CENTER[lane] - note.size.x * 0.5,
+				y - note.size.y * 0.5)
+		note.visible = y > TRACK_TOP - note.size.y and y < JUDGE_Y + note.size.y
 
 
 func _input(event: InputEvent) -> void:
 	if _transition_running():
 		get_viewport().set_input_as_handled()
 		return
-	if not _active or _phase != P.PLAYER:
+	if not _active or not _song_started:
 		return
-	# Each lane has its own judgement key: F=attack, G=rest, H=feint, J=heavy.
-	# Space/Enter (ui_accept) stays an alias for F so muscle memory still hits
-	# attack notes.
+	# F/G/H/J remain live throughout the song, including while another lane is
+	# being held.
 	if event is InputEventKey and not event.echo:
 		var lane := -1
 		match event.physical_keycode:
@@ -1407,19 +1258,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_try_hit(lane, event.physical_keycode)
 			return
-		# Letting go resolves the long note at once, so the head never keeps
-		# riding the judge line after the key is already up.
 		if not event.pressed and _hold_note >= 0 and _hold_key == event.physical_keycode:
 			get_viewport().set_input_as_handled()
-			var bar: float = float(_pattern[_hold_note]["hold"]) * _beat_sec
-			var held: float = _phase_time - _note_time(_hold_note)
-			# Sustained enough of the bar (or let go right at the tail): banked.
-			# Hollow Note drops the required sustain to a third, and a reinforced
-			# one demands even less of the bar.
-			var need := 0.6
-			if GameState.echo_on("hollow_note"):
-				need = maxf(0.1, 0.25 - 0.05 * float(GameState.echo_level("hollow_note")))
-			if held >= bar * need or tail_gap(_hold_note) <= 0.12:
+			var tail := _note_time(_hold_note) \
+					+ float(_pattern[_hold_note]["hold_seconds"])
+			if _chart_time + INPUT_OFFSET >= tail - HOLD_END_WINDOW:
 				_complete_hold()
 			else:
 				_break_hold()
@@ -1429,23 +1272,35 @@ func _input(event: InputEvent) -> void:
 		_try_hit(ATTACK, event.physical_keycode)
 
 
-## Seconds left before this note's tail passes.
-func tail_gap(i: int) -> float:
-	return _note_time(i) + float(_pattern[i]["hold"]) * _beat_sec - _phase_time
-
-
 func _try_hit(lane: int, key: int = 0) -> void:
-	# Only notes of the pressed lane that sit inside the timing window count.
-	# Metronome widens the window for the first note of each section.
-	var win := WINDOW
-	if GameState.echo_on("metronome") and _phase_hits == 0:
-		win *= 1.4 + 0.2 * float(GameState.echo_level("metronome"))
+	if not _song_started:
+		return
+	var hit_time := _chart_time + INPUT_OFFSET
+	if not _pattern.is_empty() and hit_time < _note_time(0):
+		return
+	for i in _black_pattern.size():
+		if _black_judged[i] or int(_black_pattern[i]["lane"]) != lane:
+			continue
+		if absf(hit_time - float(_black_pattern[i]["time"])) <= GOOD_WINDOW:
+			_black_judged[i] = true
+			_black_notes[i].visible = false
+			_combo = 0
+			_refresh_combo()
+			_flash_black_lane(lane)
+			_play_sfx(SFX_MISS, BLACK_NOTE_HIT_VOLUME_DB)
+			_take_player_hit(BLACK_NOTE_DAMAGE)
+			return
+
+	var win := GOOD_WINDOW
+	var game_state := _game_state()
+	if bool(game_state.call("echo_on", "metronome")) and _score == 0:
+		win *= 1.4 + 0.2 * float(game_state.call("echo_level", "metronome"))
 	var best := -1
 	var best_dt := 999.0
 	for i in _pattern.size():
-		if _judged[i] or int(_pattern[i]["type"]) != lane:
+		if _judged[i] or int(_pattern[i]["lane"]) != lane:
 			continue
-		var dt := absf(_phase_time - _note_time(i))
+		var dt := absf(hit_time - _note_time(i))
 		if dt <= win and dt < best_dt:
 			best = i
 			best_dt = dt
@@ -1453,68 +1308,76 @@ func _try_hit(lane: int, key: int = 0) -> void:
 		return
 
 	_judged[best] = true
-	# A press in ANOTHER lane must not cut the bar: holding one key while
-	# tapping another is how a long note and a normal note land together. Only
-	# a new press in the hold's OWN lane ends it (and banks the one miss).
-	if _hold_note >= 0 and int(_pattern[_hold_note]["type"]) == lane:
-		_break_hold()
-	_phase_hits += 1
-	# Every lane is a normal note now: press its key on the beat, it lands. The
-	# heavy rail hits harder, so it is worth reading the rails properly.
-	var dmg := 2 if best_dt <= PERFECT else 1
-	if lane == HEAVY:
-		dmg += 1
-	_hits += 1
-	_total_hits += 1
-	_combo += 1
-	if best_dt <= PERFECT:
-		_pop_feedback("PERFECT", CYAN)
-		_perfect_kick()
-		_play_sfx(SFX_PERFECT)
-		# The SONG family: a perfect hit rings a coin loose.
-		GameState.add_coins(GameState.perfect_bonus())
-	else:
-		_pop_feedback("GOOD", Color("#9fffc9"))
-	_play_sfx(SFX_HIT[lane])
-	_dmg_dealt += dmg
-	if _pattern[best].has("hold"):
-		# Long note: stay glued while the tail passes. The head is not burst yet.
+	if _pattern[best].has("hold_seconds"):
 		_hold_note = best
 		_hold_key = key
-		_hold_dmg = dmg
+		_hold_start_time = _note_time(best)
+		_hold_tick_index = 0
+		_hold_last_tick_sfx_time = -1.0e20
+		_hold_delta_time = best_dt
+		_play_sfx(SFX_HIT[lane], HIT_SFX_VOLUME_DB)
 	else:
+		_register_note_hit(lane, best_dt)
 		_burst(best, Color(0.5, 1.6, 0.7))
 	_lunge(_player_portrait, 1.0)
+
+
+func _register_note_hit(lane: int, delta_time: float) -> void:
+	_combo += 1
+	_score += 100
+	if delta_time <= PERFECT_WINDOW:
+		_pop_feedback("PERFECT", CYAN)
+		_perfect_kick()
+		_play_sfx(SFX_PERFECT, HIT_SFX_VOLUME_DB)
+		var game_state := _game_state()
+		game_state.call("add_coins", game_state.call("perfect_bonus"))
+	else:
+		_pop_feedback("GOOD", Color("#9fffc9"))
+	_play_sfx(SFX_HIT[lane], HIT_SFX_VOLUME_DB)
 	_refresh_combo()
 
 
 func _refresh_combo() -> void:
 	if _combo_label == null:
 		return
-	_combo_label.visible = _combo >= 2
-	_combo_label.text = "COMBO x%d" % _combo
+	_combo_label.visible = _combo >= 2 or _score > 0
+	_combo_label.text = "COMBO x%d    SCORE %d" % [_combo, _score]
 
 
 func _clear_hold() -> void:
 	_hold_note = -1
 	_hold_key = 0
-	_hold_dmg = 0
+	_hold_delta_time = 0.0
 
 
 func _tick_hold() -> void:
 	if _hold_note < 0:
 		return
-	var tail := _note_time(_hold_note) + float(_pattern[_hold_note]["hold"]) * _beat_sec
-	if _phase_time >= tail:
-		_complete_hold()
+	var tail := _note_time(_hold_note) \
+			+ float(_pattern[_hold_note]["hold_seconds"])
+	if Input.is_physical_key_pressed(_hold_key):
+		var ticks := int(floor(maxf(_chart_time - _hold_start_time, 0.0)
+				/ HOLD_TICK_INTERVAL))
+		if ticks > _hold_tick_index:
+			_score += (ticks - _hold_tick_index) * HOLD_TICK_SCORE
+			_hold_tick_index = ticks
+			if _chart_time - _hold_last_tick_sfx_time >= HOLD_TICK_SFX_MIN_INTERVAL:
+				_play_sfx(SFX_PERFECT, HOLD_TICK_VOLUME_DB)
+				_hold_last_tick_sfx_time = _chart_time
+			_refresh_combo()
+		if _chart_time + INPUT_OFFSET >= tail:
+			_complete_hold()
+	elif _chart_time + INPUT_OFFSET > tail + HOLD_END_WINDOW:
+		_break_hold()
 
 
-## The long note was carried far enough: bank it now instead of waiting for the
-## tail. No extra damage - the press already paid.
 func _complete_hold() -> void:
 	if _hold_note < 0:
 		return
 	var i := _hold_note
+	var lane: int = int(_pattern[i]["lane"])
+	var timing := _hold_delta_time
+	_register_note_hit(lane, timing)
 	_pop_feedback("HOLD", CYAN)
 	_burst(i, Color(0.5, 1.6, 0.7))
 	_clear_hold()
@@ -1523,17 +1386,43 @@ func _complete_hold() -> void:
 func _break_hold() -> void:
 	if _hold_note < 0:
 		return
-	# Released before the tail: undo the press's damage and count the drop.
+	var i := _hold_note
+	_pattern[i]["broken"] = true
+	var body := _notes[i].get_node_or_null("HoldBody") as ColorRect
+	var cap := _notes[i].get_node_or_null("HoldCap") as ColorRect
+	if body != null:
+		body.color = Color(0.32, 0.34, 0.38, 0.72)
+	if cap != null:
+		cap.color = Color("#d8a1a1")
 	_combo = 0
-	_hits = maxi(0, _hits - 1)
-	_total_hits = maxi(0, _total_hits - 1)
-	_misses += 1
-	_total_misses += 1
-	_dmg_dealt -= _hold_dmg
-	_play_sfx(SFX_MISS)
+	_take_player_hit()
+	_play_sfx(SFX_MISS, HOLD_BREAK_SFX_VOLUME_DB)
 	_pop_feedback("MISS", Color("#ff7b7b"))
 	_refresh_combo()
 	_clear_hold()
+
+
+func _tick_missed_notes() -> void:
+	var hit_time := _chart_time + INPUT_OFFSET
+	for i in _pattern.size():
+		if _judged[i] or i == _hold_note \
+				or hit_time <= _note_time(i) + GOOD_WINDOW:
+			continue
+		_judged[i] = true
+		_combo = 0
+		if _pattern[i].has("hold_seconds"):
+			_pattern[i]["broken"] = true
+			var body := _notes[i].get_node_or_null("HoldBody") as ColorRect
+			var cap := _notes[i].get_node_or_null("HoldCap") as ColorRect
+			if body != null:
+				body.color = Color(0.32, 0.34, 0.38, 0.72)
+			if cap != null:
+				cap.color = Color("#d8a1a1")
+		else:
+			_burst(i, Color(1.0, 0.35, 0.35))
+		_play_sfx(SFX_MISS, MISS_SFX_VOLUME_DB)
+		_take_player_hit()
+		_refresh_combo()
 
 
 func _pop_feedback(text: String, color: Color) -> void:
@@ -1566,11 +1455,18 @@ func _flash_lane(t: int) -> void:
 	tw.tween_property(g, "color:a", 0.0, 0.22)
 
 
+func _flash_black_lane(lane: int) -> void:
+	var glow: ColorRect = _lane_glow[lane]
+	glow.color = Color("#ff3434", 0.65)
+	var tween := create_tween()
+	tween.tween_property(glow, "color:a", 0.0, 0.32)
+
+
 func _burst(i: int, color: Color) -> void:
 	if i < 0 or i >= _notes.size() or not is_instance_valid(_notes[i]):
 		return
 	var n: Control = _notes[i]
-	var t: int = int(_pattern[i]["type"])
+	var t: int = int(_pattern[i]["lane"])
 	_flash_lane(t)
 	n.modulate = color
 	var tw := create_tween()
@@ -1581,66 +1477,20 @@ func _burst(i: int, color: Color) -> void:
 	tw.tween_callback(n.hide)
 
 
-func _finish_player() -> void:
-	for i in _pattern.size():
-		if not _judged[i]:
-			_judged[i] = true
-			_misses += 1
-			_total_misses += 1
-			_take_player_hit()
-
-	_phase = P.RESULT
-	_phase_time = 0.0
-	_turn_pose(_player_portrait)
-	_hide_turn_banner()
-	var finishing := false
-	if _dmg_dealt > 0 and is_instance_valid(_enemy):
-		# Would this round's damage drop the enemy? Only the killing blow earns a rank.
-		finishing = int(_enemy.get("health")) - _dmg_dealt <= 0
-		# The tree is paused, so the enemy's i-frame timer cannot tick down. Clear
-		# it by hand or only the first round of a duel could ever deal damage.
-		_enemy._end_invincibility()
-		_enemy.take_damage(_dmg_dealt, _enemy.global_position + Vector2(0, -20))
-	if not _active:
-		return
-	if finishing:
-		var rank := _rank()
-		_feedback.text = "RANK %s" % rank
-		GameState.add_coins(_rank_bonus(rank))
-	else:
-		_feedback.text = "HITS %d   MISS %d   FEINT %d" % [_hits, _misses, _feints]
-	_refresh_enemy_bar()
-	if int(_player.get("health")) <= 0:
-		_end(&"defeat")
-
-
-func _rank() -> String:
-	# Duel-wide accuracy, not just the last round.
-	var acc := float(_total_hits) / float(maxi(1, _total_hits + _total_misses + _total_feints))
-	if acc >= 0.95:
-		return "S"
-	if acc >= 0.85:
-		return "A"
-	if acc >= 0.70:
-		return "B"
-	if acc >= 0.50:
-		return "C"
-	return "D"
-
-
-func _rank_bonus(rank: String) -> int:
-	return int({"S": 6, "A": 4, "B": 2, "C": 1}.get(rank, 0))
-
-
-func _take_player_hit() -> void:
-	if _player == null or not is_instance_valid(_player):
+func _take_player_hit(amount: int = -1) -> void:
+	if not _song_started or _player == null or not is_instance_valid(_player):
 		return
 	if _player.has_method("take_damage"):
-		# Same pause problem as the enemy: the i-frame timer is frozen, so every
-		# mistake after the first would be silently ignored.
 		if _player.has_method("_end_invincibility"):
 			_player._end_invincibility()
-		_player.take_damage(_penalty, _enemy.global_position)
+		var damage := _penalty if amount < 0 else amount
+		var damage_origin := Vector2.ZERO
+		if _enemy != null and is_instance_valid(_enemy):
+			damage_origin = _enemy.global_position
+		_player.take_damage(damage, damage_origin)
+		if int(_player.get("health")) <= 0:
+			_stop_music()
+			_end(&"defeat")
 
 
 func _transition_running() -> bool:
@@ -1650,21 +1500,29 @@ func _transition_running() -> bool:
 
 # ---------------------------------------------------------------- teardown
 
-func _on_enemy_died() -> void:
-	_end(&"victory")
-
-
 func _on_player_died() -> void:
+	if not _song_started:
+		return
+	_stop_music()
 	_end(&"defeat")
+
+
+func _on_song_finished() -> void:
+	if not _active or not _song_started:
+		return
+	if _player == null or not is_instance_valid(_player) \
+			or int(_player.get("health")) <= 0:
+		_stop_music()
+		_end(&"defeat")
+		return
+	_end(&"victory")
 
 
 func _end(result: StringName = &"") -> void:
 	if not _active or _ending:
 		return
 	if result == &"":
-		if is_instance_valid(_enemy) and int(_enemy.get("health")) <= 0:
-			result = &"victory"
-		elif is_instance_valid(_player) and int(_player.get("health")) <= 0:
+		if is_instance_valid(_player) and int(_player.get("health")) <= 0:
 			result = &"defeat"
 		else:
 			result = &"aborted"
@@ -1677,6 +1535,7 @@ func _end(result: StringName = &"") -> void:
 		push_error("Battle requires the SceneTransition autoload.")
 		_finish_battle_at_black()
 		get_tree().paused = false
+		last_result = &"aborted"
 		_ending = false
 		return
 
@@ -1686,15 +1545,77 @@ func _end(result: StringName = &"") -> void:
 		push_error("Battle could not start its result transition.")
 		_finish_battle_at_black()
 		get_tree().paused = false
+		last_result = &"aborted"
 	_ending = false
+	if transitioned and last_result == &"victory":
+		await _finish_duel_victory()
+
+
+func _finish_duel_victory() -> void:
+	if _player == null or not is_instance_valid(_player) \
+			or int(_player.get("health")) <= 0:
+		last_result = &"defeat"
+		return
+	if _enemy == null or not is_instance_valid(_enemy):
+		push_error("Victory duel has no living enemy to animate.")
+		last_result = &"aborted"
+		return
+	if not _enemy.has_method("die_from_duel") \
+			or not _enemy.has_method("finish_duel_death"):
+		push_error("Victory enemy does not implement the duel death flow.")
+		last_result = &"aborted"
+		return
+
+	var player := _player
+	var enemy := _enemy
+	_player_process_mode_before_victory = player.process_mode
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	var death_finished: Signal = enemy.call("die_from_duel")
+	await death_finished
+	if not is_instance_valid(enemy):
+		push_error("Victory enemy was removed before its rewards were placed.")
+		_restore_player_after_victory(player)
+		last_result = &"aborted"
+		return
+
+	var species := _species_key()
+	_coin_reward = randi_range(MIN_COINS, MAX_COINS)
+	var game_state := _game_state()
+	game_state.call("add_coins", _coin_reward)
+	game_state.call("request_reward_toast", "+%d coins" % _coin_reward)
+
+	var gem_given := "already collected"
+	if DuelData.GEM_BY_SPECIES.has(species):
+		if not bool(game_state.call("has_gem", species)):
+			var pickup := GemPickup.new()
+			pickup.set("species", species)
+			var parent := enemy.get_parent()
+			parent.add_child(pickup)
+			pickup.global_position = enemy.global_position
+			gem_given = str(DuelData.GEM_BY_SPECIES[species]["name"])
+	else:
+		push_error("No gem is mapped for victory species: " + species)
+		gem_given = "missing mapping"
+	print("victory reward species=%s coins=+%d gem=%s"
+			% [species, _coin_reward, gem_given])
+
+	var enemy_removed: Signal = enemy.call("finish_duel_death")
+	await enemy_removed
+	_restore_player_after_victory(player)
+	_enemy = null
+
+
+func _restore_player_after_victory(player: Node) -> void:
+	if player != null and is_instance_valid(player):
+		player.process_mode = _player_process_mode_before_victory
+
+
+func _game_state() -> Node:
+	return get_node("/root/GameState")
 
 
 func _finish_battle_at_black() -> void:
-	_phase = P.OFF
 	_root.visible = false
-	if _enemy != null and is_instance_valid(_enemy) and _enemy.has_signal("died") \
-			and _enemy.died.is_connected(_on_enemy_died):
-		_enemy.died.disconnect(_on_enemy_died)
 	if _player != null and is_instance_valid(_player) and _player.has_signal("died") \
 			and _player.died.is_connected(_on_player_died):
 		_player.died.disconnect(_on_player_died)
@@ -1705,6 +1626,7 @@ func _finish_battle_at_black() -> void:
 		_hud.visible = true
 		_hud = null
 	_stop_music()
+	_restore_duel_audio_buses()
 	_clear_notes()
-	Audio.play_dungeon_music()
+	get_node("/root/Audio").call("play_dungeon_music")
 	finished.emit()

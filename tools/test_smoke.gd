@@ -16,6 +16,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var main: Node = load("res://scenes/Main.tscn").instantiate()
 	root.add_child(main)
+	current_scene = main
 	for _frame in 8:
 		await process_frame
 
@@ -41,8 +42,10 @@ func _run() -> void:
 	for trigger in triggers:
 		var room_name: String = trigger.room_name
 		player.global_position = trigger.global_position
-		await physics_frame
-		await process_frame
+		var handler := Callable(trigger, "_on_body_entered")
+		_ok(trigger.body_entered.is_connected(handler),
+				"%s trigger is not connected to its body handler" % room_name)
+		trigger.call("_on_body_entered", player)
 		var room_enemies := 0
 		for enemy in enemies:
 			if str(enemy.name).begins_with("Enemy_%s_" % room_name):
