@@ -3,10 +3,14 @@ extends Node2D
 ## Bench = checkpoint. Resting saves the run and heals the player.
 
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
+const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
 const InteractPrompt := preload("res://scripts/ui/interact_prompt.gd")
 
 const REACH := 44.0
 const BENCH_SCALE := 0.55
+const PANEL_SIZE := Vector2(470.0, 388.0)
+const PANEL_DROP := 10.0
+const BTN_SIZE := Vector2(144.0, 63.0)
 
 var _prompt: Label
 var _menu: Control
@@ -104,37 +108,41 @@ func _build_menu() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_menu.add_child(dim)
 
-	var panel := Panel.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -300
-	panel.offset_right = 300
-	panel.offset_top = -180
-	panel.offset_bottom = 180
-	GothUI.dress(panel, 12)
-	_menu.add_child(panel)
+	var panel := CanvaUI.modal_panel(_menu, PANEL_SIZE, false, PANEL_DROP)
+	CanvaUI.skull_banner(panel, 179.0)
 
-	var title := GothUI.label("BENCH", 32, GothUI.CYAN)
-	title.position = Vector2(0, 24)
-	title.size = Vector2(600, 40)
+	var title := CanvaUI.serif_label("Bench", 56, CanvaUI.TEAL)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.anchor_right = 1.0
+	title.offset_top = 58.0
+	title.offset_bottom = 136.0
 	panel.add_child(title)
 
-	var rule := ColorRect.new()
-	rule.color = GothUI.BORDER
-	rule.position = Vector2(120, 78)
-	rule.size = Vector2(360, 2)
-	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(rule)
+	var close := CanvaUI.plain_close(42.0, _close)
+	close.anchor_left = 1.0
+	close.anchor_right = 1.0
+	close.offset_left = -83.0
+	close.offset_right = -41.0
+	close.offset_top = 20.0
+	close.offset_bottom = 62.0
+	panel.add_child(close)
 
-	var rest := GothUI.make_button("REST", Vector2(280, 44), 16)
-	rest.position = Vector2(160, 116)
+	var rest := _bench_button("Rest", Vector2(82.0, 216.0))
 	rest.pressed.connect(_on_rest)
 	panel.add_child(rest)
 
-	var leave := GothUI.make_button("LEAVE", Vector2(280, 44), 16)
-	leave.position = Vector2(160, 184)
+	var leave := _bench_button("Leave", Vector2(241.0, 216.0))
 	leave.pressed.connect(_close)
 	panel.add_child(leave)
+
+
+func _bench_button(text: String, pos: Vector2) -> Button:
+	var b := GothUI.make_button(text, BTN_SIZE, 28)
+	CanvaUI.style_serif_button(b, 28)
+	b.position = pos
+	b.size = BTN_SIZE
+	return b
 
 
 func _process(delta: float) -> void:

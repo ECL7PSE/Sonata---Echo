@@ -1,29 +1,52 @@
 extends CanvasLayer
 ## Explorer's ledger: one overlay, two pages.
 ##
-## MAP is the dark glass sheet the dungeon builder's room table is drawn onto;
+## MAP is the maroon sheet the dungeon builder's room table is drawn onto;
 ## ECHOES is what you own and are wearing. Tab opens it anywhere in the run, Q
 ## and E turn the page. SaveManager owns the single instance so the bench and
-## the keyboard open the same one.
+## the keyboard open the same one. The navy plate, skull banner, serif title
+## and corner flourishes are the same Canva skin the pause, shop and bench use.
 
 signal closed
 
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
+const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
 const EchoIcon := preload("res://scripts/ui/echo_icon.gd")
 const BUILDER_PATH := "res://scripts/world/dungeon_builder.gd"
 const DuelData := preload("res://scripts/battle/duel_content.gd")
+const CORNER_PATH := "res://Assets/UI/start_screen/corner.png"
 
 const PAGE_MAP := 0
 const PAGE_ECHOES := 1
 
-## Screen pixels per dungeon grid cell on the sheet.
-const CELL := 10.4
-## The page area the sheet lives in, inside the 600x600 panel.
-const MAP_TOP := 74.0
-const MAP_W := 600.0
-const MAP_H := 420.0
-## Ink margin between the sheet edge and the first room.
-const PAD := 22.0
+## Portrait ledger, sized to the Canva mockup: a tall navy plate with the map
+## sheet under the title and the page keys along the bottom edge.
+const PANEL_W := 520.0
+const PANEL_H := 588.0
+const SHEET_X := 60.0
+const SHEET_Y := 120.0
+const SHEET_W := 400.0
+const SHEET_H := 372.0
+## Ink margin inside the sheet.
+const MAP_PAD := 18.0
+const CORNER_W := 74.0
+## Content column for the ECHOES page.
+const CONTENT_X := 30.0
+const CONTENT_W := 440.0
+const ECHO_CELL_W := 208.0
+const ECHO_CELL_H := 92.0
+const ECHO_GAP_X := 12.0
+const ECHO_STEP_Y := 100.0
+
+# --- sheet palette: maroon ink on a dark rose wash
+const SHEET_TOP := Color("#2b0f20")
+const SHEET_BOTTOM := Color("#15070f")
+const SHEET_LINE := Color("#652545")
+const INK := Color("#a33a68")
+const INK_SOFT := Color("#4e1d33")
+const ROOM_INK := Color("#2a0d1f")
+const LINK_INK := Color("#5a2040")
+const ROOM_LABEL := Color("#c77a9e")
 
 var _panel: Panel
 var _title: Label
@@ -98,52 +121,51 @@ func turn(step: int) -> void:
 func _build() -> void:
 	if _panel != null:
 		return
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.01, 0.04, 0.86)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	root.add_child(dim)
 
-	_panel = Panel.new()
-	_panel.anchor_left = 0.5
-	_panel.anchor_right = 0.5
-	_panel.anchor_top = 0.5
-	_panel.anchor_bottom = 0.5
-	_panel.offset_left = -300
-	_panel.offset_right = 300
-	_panel.offset_top = -300
-	_panel.offset_bottom = 300
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	GothUI.dress(_panel, 12)
-	add_child(_panel)
+	# Portrait navy ledger with the single maroon rule across its top, exactly
+	# the Canva plate the pause and shop screens wear.
+	_panel = CanvaUI.modal_panel(root, Vector2(PANEL_W, PANEL_H))
 
-	_title = GothUI.label("MAP", 32, GothUI.CYAN)
+	# The hairline pokes out past the plate at both ends, as in the mockup.
+	for d in [-1.0, 1.0]:
+		var overhang := ColorRect.new()
+		overhang.color = CanvaUI.MAROON
+		overhang.position = Vector2(-14.0 if d < 0.0 else PANEL_W, 0.0)
+		overhang.size = Vector2(14.0, 2.0)
+		overhang.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_panel.add_child(overhang)
+
+	# Skull-and-notes banner on the top edge, sized to sit beside the title
+	# rather than dominate it.
+	CanvaUI.skull_banner(_panel, 230.0, -28.0)
+
+	_title = CanvaUI.serif_label("Map", 40, CanvaUI.TEAL)
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_title.anchor_right = 1.0
-	_title.offset_top = 18
-	_title.offset_bottom = 62
+	_title.offset_top = 52
+	_title.offset_bottom = 96
 	_panel.add_child(_title)
 
-	_coins = GothUI.label("COINS 0", 18, Color("#ffd166"))
+	_coins = GothUI.label("coins: 0", 16, CanvaUI.TEAL)
 	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_coins.anchor_left = 1.0
 	_coins.anchor_right = 1.0
-	_coins.offset_left = -300
-	_coins.offset_right = -92
-	_coins.offset_top = 26
-	_coins.offset_bottom = 58
+	_coins.offset_left = -240
+	_coins.offset_right = -30
+	_coins.offset_top = 34
+	_coins.offset_bottom = 62
 	_panel.add_child(_coins)
-
-	var close_btn := GothUI.close_button(40.0)
-	close_btn.anchor_left = 1.0
-	close_btn.anchor_right = 1.0
-	close_btn.offset_left = -76
-	close_btn.offset_right = -36
-	close_btn.offset_top = 26
-	close_btn.offset_bottom = 66
-	close_btn.pressed.connect(close)
-	_panel.add_child(close_btn)
 
 	_build_map_page()
 	_build_echo_page()
@@ -156,40 +178,90 @@ func _build_map_page() -> void:
 	_map_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_panel.add_child(_map_page)
 
-	# The sheet is sized to the dungeon it carries, so there is no blank half
-	# and nothing spills off it. Dark glass, not parchment: the map wears the
-	# same neon as the rest of the game.
+	# A fixed maroon sheet. The room table is fitted inside it instead of the
+	# sheet hugging the table, so the corner flourishes always land on the same
+	# four points and the bottom strip stays free for the legend.
 	_sheet = Panel.new()
 	var sheet_style := StyleBoxFlat.new()
-	sheet_style.bg_color = Color("#0a1020")
-	sheet_style.border_color = Color("#2b6f7a")
-	sheet_style.set_border_width_all(2)
+	sheet_style.bg_color = SHEET_BOTTOM
+	sheet_style.border_color = SHEET_LINE
+	sheet_style.set_border_width_all(1)
 	sheet_style.set_corner_radius_all(0)
+	sheet_style.anti_aliasing = false
 	_sheet.add_theme_stylebox_override("panel", sheet_style)
-	_sheet.position = Vector2(0.0, MAP_TOP)
-	_sheet.size = Vector2(MAP_W, MAP_H)
+	_sheet.position = Vector2(SHEET_X, SHEET_Y)
+	_sheet.size = Vector2(SHEET_W, SHEET_H)
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_page.add_child(_sheet)
 
+	# A rose wash, lighter at the top, over the sheet fill.
+	var wash := TextureRect.new()
+	var grad := Gradient.new()
+	grad.set_color(0, SHEET_TOP)
+	grad.set_color(1, SHEET_BOTTOM)
+	var grad_tex := GradientTexture2D.new()
+	grad_tex.gradient = grad
+	grad_tex.fill_from = Vector2(0.0, 0.0)
+	grad_tex.fill_to = Vector2(0.0, 1.0)
+	grad_tex.width = 8
+	grad_tex.height = 64
+	wash.texture = grad_tex
+	wash.position = Vector2(SHEET_X + 1.0, SHEET_Y + 1.0)
+	wash.size = Vector2(SHEET_W - 2.0, SHEET_H - 2.0)
+	wash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wash.stretch_mode = TextureRect.STRETCH_SCALE
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_page.add_child(wash)
+
+	# The same flourish as the title screen, mirrored onto all four corners.
+	if ResourceLoader.exists(CORNER_PATH):
+		var corner_src := load(CORNER_PATH) as Texture2D
+		if corner_src != null:
+			var corner_tex := CanvaUI.crop(corner_src)
+			for c in [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]:
+				_map_page.add_child(_sheet_corner(corner_tex, c[0], c[1]))
+
 	_board = Control.new()
-	_board.position = _sheet.position
-	_board.size = _sheet.size
+	_board.position = Vector2(SHEET_X, SHEET_Y)
+	_board.size = Vector2(SHEET_W, SHEET_H)
 	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_page.add_child(_board)
 
-	_legend = GothUI.label("outline = unexplored    filled = explored    X = the way down", 12, GothUI.DIM)
+	# The legend sits as a caption under the sheet, clear of the corner vines.
+	var legend_y := SHEET_Y + SHEET_H + 4.0
+	_legend = GothUI.label("outline = unexplored    filled = explored    X = the way down", 11, ROOM_LABEL)
 	_legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_legend.anchor_right = 1.0
-	_legend.offset_top = 500
-	_legend.offset_bottom = 518
+	_legend.position = Vector2(0.0, legend_y)
+	_legend.size = Vector2(PANEL_W, 16.0)
+	_legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_page.add_child(_legend)
 
-	_legend2 = GothUI.label("gold = chest    red = boss", 12, GothUI.DIM)
+	_legend2 = GothUI.label("gold = chest    red = boss", 11, ROOM_LABEL)
 	_legend2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_legend2.anchor_right = 1.0
-	_legend2.offset_top = 518
-	_legend2.offset_bottom = 536
+	_legend2.position = Vector2(0.0, legend_y + 16.0)
+	_legend2.size = Vector2(PANEL_W, 16.0)
+	_legend2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_page.add_child(_legend2)
+
+
+## Places one corner flourish so its L-bend sits just outside a sheet corner
+## and its arms run along the outside of the two edges.
+func _sheet_corner(tex: Texture2D, ax: float, ay: float) -> TextureRect:
+	var t := TextureRect.new()
+	t.texture = tex
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_SCALE
+	t.flip_h = ax == 1.0
+	t.flip_v = ay == 1.0
+	var s := CanvaUI.fit(tex, CORNER_W)
+	var inset := 4.0
+	t.position = Vector2(
+		SHEET_X - inset if ax == 0.0 else SHEET_X + SHEET_W + inset - s.x,
+		SHEET_Y - inset if ay == 0.0 else SHEET_Y + SHEET_H + inset - s.y)
+	t.size = s
+	return t
 
 
 func _build_echo_page() -> void:
@@ -200,52 +272,71 @@ func _build_echo_page() -> void:
 	_panel.add_child(_echo_page)
 
 	_worn = GothUI.label("WORN 0/3", 16, GothUI.DIM)
-	_worn.position = Vector2(50, 74)
-	_worn.size = Vector2(440, 24)
+	_worn.position = Vector2(CONTENT_X, 104)
+	_worn.size = Vector2(CONTENT_W, 24)
 	_echo_page.add_child(_worn)
 
 	_worn_box = Control.new()
-	_worn_box.position = Vector2(50, 104)
-	_worn_box.size = Vector2(500, 84)
+	_worn_box.position = Vector2(CONTENT_X, 132)
+	_worn_box.size = Vector2(CONTENT_W, 80)
 	_worn_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_echo_page.add_child(_worn_box)
 
 	_gem_sockets_box = Control.new()
-	_gem_sockets_box.position = Vector2(50, 202)
-	_gem_sockets_box.size = Vector2(500, 80)
+	_gem_sockets_box.position = Vector2(CONTENT_X, 224)
+	_gem_sockets_box.size = Vector2(CONTENT_W, 76)
 	_gem_sockets_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_echo_page.add_child(_gem_sockets_box)
 
 	_echo_scroll = ScrollContainer.new()
-	_echo_scroll.position = Vector2(50, 296)
-	_echo_scroll.size = Vector2(500, 244)
+	_echo_scroll.position = Vector2(CONTENT_X, 320)
+	_echo_scroll.size = Vector2(CONTENT_W, 176)
 	_echo_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_echo_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_echo_page.add_child(_echo_scroll)
 
 	_echoes_box = Control.new()
-	_echoes_box.custom_minimum_size = Vector2(500, 244)
+	_echoes_box.custom_minimum_size = Vector2(CONTENT_W, 176)
 	_echoes_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_echo_scroll.add_child(_echoes_box)
 
 
+## Q and E sit in the bottom corners as maroon keys, the way the mockup shows
+## them. Their letters are the serif face, like every other heading.
 func _build_tabs() -> void:
-	var prev := GothUI.make_button("< Q", Vector2(64, 34), 14)
-	prev.position = Vector2(20, 550)
-	prev.pressed.connect(turn.bind(-1))
-	_panel.add_child(prev)
+	var key_y := PANEL_H - 60.0
+	_page_key("Q", Vector2(30.0, key_y), -1)
+	_page_key("E", Vector2(PANEL_W - 30.0 - 46.0, key_y), 1)
 
-	var next := GothUI.make_button("E >", Vector2(64, 34), 14)
-	next.position = Vector2(516, 550)
-	next.pressed.connect(turn.bind(1))
-	_panel.add_child(next)
+
+func _page_key(letter: String, pos: Vector2, step: int) -> void:
+	var b := Button.new()
+	b.text = letter
+	b.position = pos
+	b.size = Vector2(46.0, 38.0)
+	b.focus_mode = Control.FOCUS_NONE
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	for state in ["normal", "hover", "pressed"]:
+		var s := StyleBoxFlat.new()
+		s.bg_color = Color("#3a1226") if state == "normal" else Color("#4e1d33")
+		s.border_color = CanvaUI.MAROON
+		s.set_border_width_all(2)
+		s.set_corner_radius_all(4)
+		s.anti_aliasing = false
+		b.add_theme_stylebox_override(state, s)
+	b.add_theme_font_override("font", CanvaUI.serif_font())
+	b.add_theme_font_size_override("font_size", 22)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(c, CanvaUI.TEAL)
+	b.pressed.connect(turn.bind(step))
+	_panel.add_child(b)
 
 
 func _refresh() -> void:
-	_title.text = "MAP" if _page == PAGE_MAP else "ECHOES"
+	_title.text = "Map" if _page == PAGE_MAP else "Echoes"
 	var state := _game_state()
 	if state != null and _coins != null:
-		_coins.text = "COINS %d" % int(state.get("coins"))
+		_coins.text = "coins: %d" % int(state.get("coins"))
 	_map_page.visible = _page == PAGE_MAP
 	_echo_page.visible = _page == PAGE_ECHOES
 	if _page == PAGE_MAP:
@@ -256,9 +347,9 @@ func _refresh() -> void:
 
 ## Rebuilds the sheet from GameState.explored and the live player.
 ##
-## Neon ink on dark glass: the whole dungeon is outlined, the rooms you have
-## walked into are filled and named, and it is scaled to fill the page instead
-## of sitting in one corner of a big empty sheet.
+## Maroon ink on a rose wash: the whole dungeon is outlined, the rooms you have
+## walked into are filled and named, and it is fitted to the fixed sheet rather
+## than sitting in one corner of it.
 func _refresh_map() -> void:
 	for c in _board.get_children():
 		c.queue_free()
@@ -274,34 +365,26 @@ func _refresh_map() -> void:
 	var bell: bool = bool(state.call("echo_on", "grave_bell")) if state != null else false
 	var bell_level: int = int(state.call("echo_level", "grave_bell")) if state != null else 0
 
-	# Fit the dungeon's footprint to the page, then let the sheet hug it.
+	# Fit the dungeon's footprint to the fixed sheet and centre it on both axes,
+	# so the ink margin reads the same on every side.
 	var bounds := Rect2i()
 	var names: Array = rooms.keys()
 	for i in names.size():
 		var r: Rect2i = rooms[names[i]]
 		bounds = r if i == 0 else bounds.merge(r)
-	var area := Vector2(MAP_W, MAP_H) - Vector2(PAD, PAD) * 2.0
+	var area := Vector2(SHEET_W - MAP_PAD * 2.0, SHEET_H - MAP_PAD * 2.0)
 	_k = minf(area.x / maxf(1.0, float(bounds.size.x)),
 		area.y / maxf(1.0, float(bounds.size.y)))
 	_base = Vector2(bounds.position)
-	# The sheet is the drawing plus its ink margin, centred on the page.
-	var sheet := Vector2(bounds.size) * _k + Vector2(PAD, PAD) * 2.0
-	var sheet_pos := Vector2((MAP_W - sheet.x) * 0.5, MAP_TOP + (MAP_H - sheet.y) * 0.5)
-	_sheet.position = sheet_pos
-	_sheet.size = sheet
-	_board.position = sheet_pos
-	_board.size = sheet
-	_origin = Vector2(PAD, PAD)
+	var drawn := Vector2(bounds.size) * _k
+	_origin = Vector2(MAP_PAD, MAP_PAD) + Vector2(
+		(area.x - drawn.x) * 0.5, (area.y - drawn.y) * 0.5)
 	_world_scale = float(builder.GRID) * float(builder.SCALE)
-
-	const INK := Color("#4fead1")
-	const INK_SOFT := Color("#33496b")
-	const ROOM_INK := Color("#132033")
 
 	# Hallways first, so the rooms ink over their ends.
 	for i in names.size():
 		for j in range(i + 1, names.size()):
-			_link(rooms[names[i]], rooms[names[j]], INK_SOFT)
+			_link(rooms[names[i]], rooms[names[j]], LINK_INK)
 
 	for room_name in names:
 		var r: Rect2i = rooms[room_name]
@@ -318,7 +401,7 @@ func _refresh_map() -> void:
 		if not seen and not (bell and bell_level > 0):
 			continue
 		if seen and box.size.x >= 90.0 and box.size.y >= 34.0:
-			_label(room_name.replace("_", " ").to_upper(), box.grow(-4.0), INK, 14)
+			_label(room_name.replace("_", " ").to_upper(), box.grow(-4.0), ROOM_LABEL, 14)
 		if room_name == "bone_hall":
 			_label("X", Rect2(box.position + Vector2(0, 1), Vector2(box.size.x, 16.0)),
 				GothUI.CRIMSON, 13)
@@ -418,20 +501,20 @@ func _refresh_echoes() -> void:
 	_refresh_gem_sockets()
 
 	# Slots across the top.
-	var slot_w := 84.0
-	var gap := 16.0
+	var slot_w := 76.0
+	var gap := 14.0
 	var total := slots * slot_w + (slots - 1) * gap
-	var sx := (500.0 - total) * 0.5
+	var sx := (CONTENT_W - total) * 0.5
 	for i in slots:
 		var box := Rect2(Vector2(sx + float(i) * (slot_w + gap), 0.0), Vector2(slot_w, slot_w))
-		_plate_into(_worn_box, box, Color("#241d2c"), GothUI.BORDER_DIM)
+		_plate_into(_worn_box, box, Color("#2a1020"), SHEET_LINE)
 		if i < worn.size():
 			var icon := EchoIcon.new(str(worn[i]))
-			icon.position = box.position + Vector2((slot_w - 52.0) * 0.5, 8)
-			icon.size = Vector2(52, 52)
+			icon.position = box.position + Vector2((slot_w - 48.0) * 0.5, 6)
+			icon.size = Vector2(48, 48)
 			_worn_box.add_child(icon)
 			var tag := GothUI.label(str(echoes.get(worn[i], {}).get("name", "")), 10, GothUI.CYAN)
-			tag.position = box.position + Vector2(0, 62)
+			tag.position = box.position + Vector2(0, 56)
 			tag.size = Vector2(slot_w, 16)
 			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -441,25 +524,26 @@ func _refresh_echoes() -> void:
 	if owned.is_empty():
 		var empty := GothUI.label("EMPTY", 20, GothUI.DIM)
 		empty.position = Vector2(0, 8)
-		empty.size = Vector2(500, 28)
+		empty.size = Vector2(CONTENT_W, 28)
 		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		empty.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_echoes_box.add_child(empty)
-		_echoes_box.custom_minimum_size = Vector2(500, 244)
+		_echoes_box.custom_minimum_size = Vector2(CONTENT_W, 176)
 		return
 
 	# What you own, two columns.
 	var top := 0.0
 	var rows := int(ceil(float(owned.size()) / 2.0))
-	_echoes_box.custom_minimum_size = Vector2(500, maxf(244.0,
-			top + float(rows) * 110.0))
+	_echoes_box.custom_minimum_size = Vector2(CONTENT_W, maxf(176.0,
+			top + float(rows) * ECHO_STEP_Y))
 	for i in owned.size():
 		var id := str(owned[i])
 		var col := i % 2
 		var row := i / 2
 		var cell := Rect2(
-			Vector2(float(col) * 256.0, top + float(row) * 110.0),
-			Vector2(244, 100))
+			Vector2(float(col) * (ECHO_CELL_W + ECHO_GAP_X),
+				top + float(row) * ECHO_STEP_Y),
+			Vector2(ECHO_CELL_W, ECHO_CELL_H))
 		_add_echo_cell(id, cell, true, id in worn, 0)
 
 
@@ -470,8 +554,8 @@ func _add_echo_cell(id: String, cell: Rect2, owned: bool, worn: bool, cost: int)
 	_echoes_box.add_child(button)
 
 	var icon := EchoIcon.new(id)
-	icon.position = Vector2(12, 12)
-	icon.size = Vector2(48, 48)
+	icon.position = Vector2(10, 10)
+	icon.size = Vector2(44, 44)
 	icon.modulate = Color(1, 1, 1, 1) if owned else Color(1, 1, 1, 0.4)
 	button.add_child(icon)
 
@@ -480,23 +564,23 @@ func _add_echo_cell(id: String, cell: Rect2, owned: bool, worn: bool, cost: int)
 	if state != null:
 		info = state.get("ECHOES").get(id, {})
 
-	var name_label := GothUI.label(str(info.get("name", id)), 15, GothUI.CYAN if worn else GothUI.TEXT)
-	name_label.position = Vector2(70, 8)
-	name_label.size = Vector2(164, 22)
+	var name_label := GothUI.label(str(info.get("name", id)), 14, GothUI.CYAN if worn else GothUI.TEXT)
+	name_label.position = Vector2(56, 4)
+	name_label.size = Vector2(146, 20)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(name_label)
 
 	var desc := GothUI.label(_wrap(str(info.get("desc", "")), 22), 11, GothUI.DIM)
-	desc.position = Vector2(70, 32)
-	desc.size = Vector2(164, 56)
+	desc.position = Vector2(56, 26)
+	desc.size = Vector2(146, 44)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(desc)
 
 	var tag_text := "WORN" if worn else ("EQUIP" if owned else "buy at a bench - %d" % cost)
 	var tag := GothUI.label(tag_text, 11, GothUI.CRIMSON if worn else GothUI.DIM)
-	tag.position = Vector2(70, 76)
-	tag.size = Vector2(164, 18)
+	tag.position = Vector2(56, 72)
+	tag.size = Vector2(146, 16)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(tag)
 
@@ -538,17 +622,17 @@ func _refresh_gem_sockets() -> void:
 		child.queue_free()
 	var title := GothUI.label("GEM SOCKETS", 12, GothUI.DIM)
 	title.position = Vector2(0, 0)
-	title.size = Vector2(500, 18)
+	title.size = Vector2(CONTENT_W, 18)
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gem_sockets_box.add_child(title)
 
 	var state := _game_state()
 	var collected: Array = state.get("gems_collected") if state != null else []
-	var slot_size := 48.0
-	var gap := 12.0
+	var slot_size := 44.0
+	var gap := 10.0
 	var total := float(DuelData.GEM_SLOT_ORDER.size()) * slot_size \
 			+ float(DuelData.GEM_SLOT_ORDER.size() - 1) * gap
-	var start_x := (500.0 - total) * 0.5
+	var start_x := (CONTENT_W - total) * 0.5
 	for i in DuelData.GEM_SLOT_ORDER.size():
 		var species: String = DuelData.GEM_SLOT_ORDER[i]
 		var box := Rect2(Vector2(start_x + float(i) * (slot_size + gap), 22),
@@ -578,13 +662,13 @@ func _refresh_gem_sockets() -> void:
 
 func _gem_plate(box: Rect2) -> void:
 	var border := ColorRect.new()
-	border.color = GothUI.BORDER_DIM
+	border.color = SHEET_LINE
 	border.position = box.position
 	border.size = box.size
 	border.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gem_sockets_box.add_child(border)
 	var fill := ColorRect.new()
-	fill.color = Color("#241d2c")
+	fill.color = Color("#2a1020")
 	fill.position = box.position + Vector2(2, 2)
 	fill.size = box.size - Vector2(4, 4)
 	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE

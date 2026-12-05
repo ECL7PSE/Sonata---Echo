@@ -10,10 +10,13 @@ extends RefCounted
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 
 const ART_DIR := "res://Assets/UI/start_screen/"
+const SERIF_PATH := "res://Assets/UI/shop/Pixelta.ttf"
+const FILIGREE_PATH := "res://Assets/UI/shop/shop_filigree_right.png"
 const BG_COLOR := Color("#131a2c")
 const MAROON := Color("#652545")
 const MAROON_HOVER := Color("#7d2f58")
 const TEAL := Color("#4fead1")
+const TEAL_DIM := Color("#36c6b1")
 const SKULL_W := 179.0
 
 
@@ -40,6 +43,21 @@ static func skin_button(b: Button, shadow := false) -> void:
 	b.add_theme_color_override("font_focus_color", TEAL)
 
 
+## The shop and bench mockups use the serif face for every label on a maroon
+## plate, so this keeps the shared Canva plate but swaps the type.
+static func style_serif_button(b: Button, font_size: int,
+		text_color := Color.WHITE) -> void:
+	skin_button(b)
+	b.add_theme_font_override("font", serif_font())
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", text_color)
+	b.add_theme_color_override("font_hover_color", text_color)
+	b.add_theme_color_override("font_pressed_color", text_color)
+	b.add_theme_color_override("font_focus_color", text_color)
+	b.add_theme_color_override("font_disabled_color",
+			Color(text_color.r, text_color.g, text_color.b, 0.42))
+
+
 ## A plain teal X with no plate, for closing a modal.
 static func plain_close(size_px: float, callback: Callable) -> Button:
 	var b := GothUI.make_button("", Vector2(size_px, size_px), 16)
@@ -62,7 +80,7 @@ static func plain_close(size_px: float, callback: Callable) -> Button:
 ## The modal plate. `border_all` draws the hairline around the whole frame;
 ## the title screen's settings panel leaves it off so only the top edge shows.
 static func modal_panel(host: Control, panel_size: Vector2,
-		border_all := false) -> Panel:
+		border_all := false, offset_y := 0.0) -> Panel:
 	var panel := Panel.new()
 	panel.anchor_left = 0.5
 	panel.anchor_right = 0.5
@@ -70,8 +88,8 @@ static func modal_panel(host: Control, panel_size: Vector2,
 	panel.anchor_bottom = 0.5
 	panel.offset_left = -panel_size.x * 0.5
 	panel.offset_right = panel_size.x * 0.5
-	panel.offset_top = -panel_size.y * 0.5
-	panel.offset_bottom = panel_size.y * 0.5
+	panel.offset_top = -panel_size.y * 0.5 + offset_y
+	panel.offset_bottom = panel_size.y * 0.5 + offset_y
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var style := StyleBoxFlat.new()
 	style.bg_color = BG_COLOR
@@ -88,7 +106,9 @@ static func modal_panel(host: Control, panel_size: Vector2,
 
 ## The skull banner straddling the panel's top edge. A patch of panel colour
 ## breaks the hairline behind it, so the artwork appears to sit on the frame.
-static func skull_banner(panel: Control, width := SKULL_W) -> void:
+## `top` is measured from the panel's top edge, so a wider banner can hang
+## lower without colliding with the content under it.
+static func skull_banner(panel: Control, width := SKULL_W, top := -30.0) -> void:
 	var patch := ColorRect.new()
 	patch.color = BG_COLOR
 	patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -99,7 +119,60 @@ static func skull_banner(panel: Control, width := SKULL_W) -> void:
 	patch.offset_top = -1.0
 	patch.offset_bottom = 4.0
 	panel.add_child(patch)
-	panel.add_child(centered_tex(ART_DIR + "skull.png", -30.0, width))
+	panel.add_child(centered_tex(ART_DIR + "skull.png", top, width))
+
+
+## The serif pixel face supplied for the shop and bench mockups. Kept in one
+## place so a missing font falls back to the game face instead of breaking a
+## modal.
+static func serif_font() -> Font:
+	var f := load(SERIF_PATH) as Font
+	return f if f != null else GothUI.FONT
+
+
+## A serif label, used for headings and the shop's item names.
+static func serif_label(text: String, font_size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", serif_font())
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
+
+
+## The shop's magenta vine scrollwork, drawn on top of the plate. The supplied
+## art is the right-hand side; the left is its mirror. Call this on the panel
+## just after creating it, before the text, so the vines sit over the plate but
+## under the content.
+static func shop_filigree(host: Control, panel_size: Vector2,
+		offset_y := 0.0, art_h := 320.0) -> void:
+	if not ResourceLoader.exists(FILIGREE_PATH):
+		return
+	var tex := crop(load(FILIGREE_PATH) as Texture2D)
+	if tex == null:
+		return
+	var w := art_h * float(tex.get_width()) / float(tex.get_height())
+	var sides: Array[float] = [-1.0, 1.0]
+	for side in sides:
+		var t := TextureRect.new()
+		t.texture = tex
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_SCALE
+		t.flip_h = side < 0.0
+		t.anchor_left = 0.5
+		t.anchor_right = 0.5
+		t.anchor_top = 0.5
+		t.anchor_bottom = 0.5
+		var cx: float = side * (panel_size.x * 0.5 + 27.0)
+		t.offset_left = cx - w * 0.5
+		t.offset_right = cx + w * 0.5
+		var cy: float = offset_y + 94.0
+		t.offset_top = cy - art_h * 0.5
+		t.offset_bottom = cy + art_h * 0.5
+		host.add_child(t)
 
 
 ## A modal heading. Uses the Canva lettering PNG when it exists (that is where

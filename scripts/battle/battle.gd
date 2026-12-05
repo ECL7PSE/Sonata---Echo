@@ -59,12 +59,13 @@ const MISS_DAMAGE := 1
 const MIN_COINS := 40
 const MAX_COINS := 53
 # Duel HP bars: a red pill fill, with the skull frame laid over the player side.
-# The pair sits centred above the rail, so both duelsists are read in one place.
-const BAR_W := 210.0
-const BAR_H := 18.0
-const BAR_Y := 236.0
+# Sized to stay clear of the highway on the left rather than crowding its lanes.
+const BAR_W := 240.0
+const BAR_H := 20.0
+const BAR_X := 48.0
+const BAR_Y := 86.0
 const BAR_GAP := 12.0
-const BAR_FRAME_W := 230.0
+const BAR_FRAME_W := 260.0
 ## Where the duelists stand, and how big they are drawn.
 const PORTRAIT_X_PLAYER := 190.0
 const PORTRAIT_X_ENEMY := 962.0
@@ -109,6 +110,7 @@ var _sfx_cache: Dictionary = {}
 var _player_portrait: Node2D
 var _enemy_portrait: Node2D
 var _beat_dots: Array[Control] = []
+var _pip_tex: Array[Texture2D] = []
 var _lane_glow: Array[ColorRect] = []
 var _bob := 0.0
 # Note fall speed for this duel, from the player's note-speed setting.
@@ -283,22 +285,52 @@ func _key_letter(file_name: String) -> Texture2D:
 	return atlas
 
 
-func _make_beat_markers() -> void:
-	var marker_w := 22.0
-	var marker_gap := 16.0
-	var total := float(BEAT_DOTS) * marker_w \
-			+ float(BEAT_DOTS - 1) * marker_gap
+## turn_pip.png holds all four sparkles in one strip; slice them apart so each
+## lane can be tinted with its own row colour.
+func _make_pips() -> void:
+	if not _pip_tex.is_empty():
+		return
+	var tex: Texture2D = load(ART_DIR + "turn_pip.png")
+	if tex == null:
+		return
+	var img := tex.get_image()
+	if img == null:
+		return
+	var used := img.get_used_rect()
+	var art := img.get_region(used)
 	for i in BEAT_DOTS:
-		var marker := ColorRect.new()
-		marker.color = Color(ROW_COLORS[i], 0.85)
-		marker.position = Vector2(
-				576.0 + _track_offset_x - total * 0.5 + float(i) * (marker_w + marker_gap), 17.0)
-		marker.size = Vector2(marker_w, 10.0)
-		marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		marker.pivot_offset = marker.size * 0.5
-		marker.z_index = 5
-		_root.add_child(marker)
-		_beat_dots.append(marker)
+		var x0 := int(float(art.get_width()) * i / BEAT_DOTS)
+		var x1 := int(float(art.get_width()) * (i + 1) / BEAT_DOTS)
+		var part := art.get_region(Rect2i(x0, 0, x1 - x0, art.get_height()))
+		var u := part.get_used_rect()
+		var atlas := AtlasTexture.new()
+		atlas.atlas = tex
+		atlas.region = Rect2(used.position + Vector2i(x0, 0) + u.position, u.size)
+		_pip_tex.append(atlas)
+
+
+func _make_beat_markers() -> void:
+	_make_pips()
+	var dot_w := 30.0
+	var dot_h := 46.0
+	var dot_gap := 22.0
+	var total := float(BEAT_DOTS) * dot_w \
+			+ float(BEAT_DOTS - 1) * dot_gap
+	for i in _pip_tex.size():
+		var d := TextureRect.new()
+		d.texture = _pip_tex[i]
+		d.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		d.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		d.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		d.position = Vector2(
+				576.0 + _track_offset_x - total * 0.5 + float(i) * (dot_w + dot_gap), 14.0)
+		d.size = Vector2(dot_w, dot_h)
+		d.pivot_offset = d.size * 0.5
+		d.modulate = Color(ROW_COLORS[i], 0.85)
+		d.z_index = 5
+		_root.add_child(d)
+		_beat_dots.append(d)
 
 
 func _note_tex(kind: int) -> Texture2D:
@@ -457,7 +489,9 @@ func _build_highway() -> void:
 		cap.add_child(plate)
 		var key_text := _label(letters[i], 26, Color("#f2eef7"))
 		key_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		key_text.position = Vector2(0.0, 8.0)
+		# The pixel font carries a right side bearing, so nudge the glyph to sit
+		# optically centred in its cap rather than a couple of pixels left.
+		key_text.position = Vector2(2.0, 8.0)
 		key_text.size = Vector2(62.0, 34.0)
 		cap.add_child(key_text)
 		_root.add_child(cap)
@@ -476,20 +510,20 @@ func _build_hud() -> void:
 	_root.add_child(_feedback)
 
 	var you := _label("YOU", 18, Color("#f2eef7"))
-	you.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	you.offset_left = PORTRAIT_X_PLAYER - BAR_W * 0.5
-	you.offset_right = you.offset_left + BAR_W
-	# Clear of the skull frame, which reaches up over the player's bar.
-	you.offset_top = 200
-	you.offset_bottom = 224
+	you.offset_left = BAR_X
+	you.offset_right = BAR_X + BAR_W
+	you.offset_top = 42
+	you.offset_bottom = 66
 	_root.add_child(you)
 
 	_enemy_name = _label("ENEMY", 18, RED)
-	_enemy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_enemy_name.offset_left = PORTRAIT_X_ENEMY - BAR_W * 0.5
-	_enemy_name.offset_right = _enemy_name.offset_left + BAR_W
-	_enemy_name.offset_top = 200
-	_enemy_name.offset_bottom = 224
+	_enemy_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_enemy_name.anchor_left = 1.0
+	_enemy_name.anchor_right = 1.0
+	_enemy_name.offset_left = -BAR_X - BAR_W
+	_enemy_name.offset_right = -BAR_X
+	_enemy_name.offset_top = 42
+	_enemy_name.offset_bottom = 66
 	_root.add_child(_enemy_name)
 
 	_combo_label = _label("", 24, TEAL)
@@ -663,10 +697,15 @@ func _apply_battered(which: Node2D, frac: float) -> void:
 func _duel_bar(right_aligned: bool, with_frame: bool) -> TextureRect:
 	var bar := Control.new()
 	bar.name = "EnemyHealthBar" if right_aligned else "PlayerHealthBar"
-	# Each bar sits directly over its own duelist.
-	var left := (PORTRAIT_X_ENEMY if right_aligned else PORTRAIT_X_PLAYER) - BAR_W * 0.5
-	bar.offset_left = left
-	bar.offset_right = left + BAR_W
+	# Each bar sits in its own top corner.
+	if right_aligned:
+		bar.anchor_left = 1.0
+		bar.anchor_right = 1.0
+		bar.offset_left = -BAR_X - BAR_W
+		bar.offset_right = -BAR_X
+	else:
+		bar.offset_left = BAR_X
+		bar.offset_right = BAR_X + BAR_W
 	bar.offset_top = BAR_Y
 	bar.offset_bottom = BAR_Y + BAR_H
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1186,18 +1225,37 @@ func _build_notes() -> void:
 
 
 func _build_black_notes() -> void:
+	# A hazard note reads as a skull once the art is dropped in; until then the
+	# old bordered square keeps the lane legible.
+	var skull: Texture2D = null
+	if ResourceLoader.exists(ART_DIR + "hazard_note.png"):
+		skull = _art("hazard_note.png")
 	for info in _black_pattern:
-		var note := Panel.new()
+		var note := Control.new()
 		note.name = "BlackNote"
 		note.size = Vector2(40.0, 40.0)
 		note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		note.visible = false
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color.BLACK
-		style.border_color = Color("#d9e3ed")
-		style.set_border_width_all(3)
-		style.set_corner_radius_all(2)
-		note.add_theme_stylebox_override("panel", style)
+		if skull != null:
+			var art := TextureRect.new()
+			art.texture = skull
+			art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			art.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			art.size = note.size
+			note.add_child(art)
+		else:
+			var plate := Panel.new()
+			plate.size = note.size
+			plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var style := StyleBoxFlat.new()
+			style.bg_color = Color.BLACK
+			style.border_color = Color("#d9e3ed")
+			style.set_border_width_all(3)
+			style.set_corner_radius_all(2)
+			plate.add_theme_stylebox_override("panel", style)
+			note.add_child(plate)
 		_root.add_child(note)
 		_black_notes.append(note)
 
@@ -1274,7 +1332,7 @@ func _process(delta: float) -> void:
 			var pulse := 0.65 + 0.35 * sin(positive_time * TAU / _beat_sec)
 			_beat_dots[i].modulate = Color(ROW_COLORS[i], pulse)
 		else:
-			_beat_dots[i].modulate = Color(1.0, 1.0, 1.0, 0.85)
+			_beat_dots[i].modulate = Color(ROW_COLORS[i], 0.85)
 
 	_tick_missed_notes()
 	_tick_hold()

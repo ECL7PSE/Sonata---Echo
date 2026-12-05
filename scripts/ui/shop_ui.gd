@@ -4,27 +4,39 @@ extends CanvasLayer
 ## Sells relics, not stat boosts: each echo bends one rule of the game. Bought
 ## echoes go straight into a free slot; a worn echo can be taken off again to
 ## make room. A CanvasLayer so it draws over the bench panel that opens it.
+##
+## The layout follows the painted Echoes mockup: a wide navy plate with the
+## skull-and-notes banner on its top edge, mirrored magenta scrollwork outside
+## the sides, and a two-column list. The serif face is only used for the title,
+## item names and buttons; the small rune labels keep the pixel HUD font.
 
 signal closed
 signal purchase_succeeded
 
 const GothUI := preload("res://scripts/ui/gothic_ui.gd")
-const EchoIcon := preload("res://scripts/ui/echo_icon.gd")
+const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
 
-const PANEL_W := 1000.0
-const PANEL_H := 560.0
-const ROW_STEP := 62.0
-const ROW_H := 46.0
-const BUTTON_W := 150.0
-const UP_W := 130.0
+const PANEL_W := 820.0
+const PANEL_H := 470.0
+const PANEL_DROP := 10.0
+const ROW_Y := 154.0
+const ROW_STEP := 68.0
+const COL_X := [42.0, 420.0]
+const BTN_X := [310.0, 688.0]
+const TEXT_W := 262.0
+const BTN_W := 84.0
+const BTN_H := 32.0
+const UP_H := 22.0
 
+var _root: Control
 var _coins: Label
 var _slots: Label
+var _bonus: Label
 var _rows: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	# Opened only by the merchant interaction.
+	# Opened by a merchant, or from the Bench's Shop button.
 	layer = 33
 	visible = false
 	_build()
@@ -45,136 +57,138 @@ func close() -> void:
 
 
 func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.01, 0.04, 0.86)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	_root.add_child(dim)
 
-	var panel := Panel.new()
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.anchor_top = 0.5
-	panel.anchor_bottom = 0.5
-	panel.offset_left = -PANEL_W * 0.5
-	panel.offset_right = PANEL_W * 0.5
-	panel.offset_top = -PANEL_H * 0.5
-	panel.offset_bottom = PANEL_H * 0.5
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	GothUI.dress(panel, 12)
-	add_child(panel)
+	var panel := CanvaUI.modal_panel(_root, Vector2(PANEL_W, PANEL_H),
+			false, PANEL_DROP)
+	# On top of the plate, below the text: the full scrollwork stays visible
+	# instead of being clipped behind the panel edge.
+	CanvaUI.shop_filigree(panel, Vector2(PANEL_W, PANEL_H), PANEL_DROP)
+	CanvaUI.skull_banner(panel, 179.0)
 
 	_add_title(panel)
-	_add_coins(panel)
-	var y := 128.0
-	for id in GameState.ECHOES:
-		_add_row(panel, id, y)
-		y += ROW_STEP
+	_add_header(panel)
+	_add_rows(panel)
 	_add_close(panel)
 
 
 func _add_title(panel: Control) -> void:
-	var title := GothUI.label("ECHOES", 32, GothUI.CYAN)
+	var title := CanvaUI.serif_label("Echoes", 52, CanvaUI.TEAL)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.anchor_right = 1.0
-	title.offset_top = 26
-	title.offset_bottom = 82
+	title.offset_top = 58.0
+	title.offset_bottom = 132.0
 	panel.add_child(title)
 
-	# ornament() comes back anchored full-rect, so the vertical anchors must be
-	# reset to the top or the rule lands on the panel's bottom edge.
-	var rule := GothUI.ornament(GothUI.ORN_DIVIDER, GothUI.BORDER, GothUI.CRIMSON)
-	rule.anchor_right = 1.0
-	rule.anchor_top = 0.0
-	rule.anchor_bottom = 0.0
-	rule.offset_left = 120
-	rule.offset_right = -120
-	rule.offset_top = 90
-	rule.offset_bottom = 108
-	panel.add_child(rule)
 
+func _add_header(panel: Control) -> void:
+	_slots = GothUI.label("worn: 0/3", 18, CanvaUI.TEAL)
+	_slots.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_slots.offset_left = 72.0
+	_slots.offset_right = 330.0
+	_slots.offset_top = 64.0
+	_slots.offset_bottom = 88.0
+	panel.add_child(_slots)
 
-func _add_coins(panel: Control) -> void:
-	_coins = GothUI.label("COINS: 0", 16, GothUI.CYAN)
+	_coins = GothUI.label("coins: 0", 18, CanvaUI.TEAL)
 	_coins.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_coins.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_coins.anchor_left = 1.0
 	_coins.anchor_right = 1.0
-	# Kept clear of the close button in the top-right corner.
-	_coins.offset_left = -340
-	_coins.offset_right = -110
-	_coins.offset_top = 32
-	_coins.offset_bottom = 60
+	_coins.offset_left = -290.0
+	_coins.offset_right = -56.0
+	_coins.offset_top = 64.0
+	_coins.offset_bottom = 88.0
 	panel.add_child(_coins)
 
-	_slots = GothUI.label("WORN 0/3", 16, GothUI.DIM)
-	_slots.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_slots.offset_left = 50
-	_slots.offset_right = 640
-	_slots.offset_top = 32
-	_slots.offset_bottom = 60
-	panel.add_child(_slots)
+	_bonus = GothUI.label("", 13, CanvaUI.TEAL_DIM)
+	_bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_bonus.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_bonus.anchor_right = 1.0
+	_bonus.offset_top = 420.0
+	_bonus.offset_bottom = 442.0
+	panel.add_child(_bonus)
 
 
-func _add_row(panel: Control, id: String, y: float) -> void:
+func _add_rows(panel: Control) -> void:
+	var ids := GameState.ECHOES.keys()
+	if ids.is_empty():
+		return
+	var per_col := int(ceil(float(ids.size()) / 2.0))
+	for i in ids.size():
+		var col := i / per_col
+		var row := i % per_col
+		_add_row(panel, str(ids[i]), COL_X[col],
+				ROW_Y + float(row) * ROW_STEP, BTN_X[col])
+
+
+func _add_row(panel: Control, id: String, x: float, y: float,
+		button_x: float) -> void:
 	var info: Dictionary = GameState.ECHOES[id]
 
-	var icon := EchoIcon.new(id)
-	icon.offset_left = 10
-	icon.offset_right = 48
-	icon.offset_top = y + 5
-	icon.offset_bottom = y + 43
-	panel.add_child(icon)
+	var name_row := HBoxContainer.new()
+	name_row.position = Vector2(x, y)
+	name_row.size = Vector2(TEXT_W, 24.0)
+	name_row.add_theme_constant_override("separation", 10)
+	name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(name_row)
 
-	var name_label := GothUI.label(str(info.name), 22, GothUI.TEXT)
+	var name_label := CanvaUI.serif_label(str(info.name).to_lower(), 20,
+			CanvaUI.TEAL)
 	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.offset_left = 58
-	name_label.offset_right = 460
-	name_label.offset_top = y
-	name_label.offset_bottom = y + 26
-	panel.add_child(name_label)
+	name_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(name_label)
 
-	var desc := GothUI.label(str(info.desc), 13, GothUI.DIM)
+	# The price rides beside the name, leaving the area under the button clear.
+	var cost := GothUI.label("", 11, Color("#ffd166"))
+	cost.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cost.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cost.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	name_row.add_child(cost)
+
+	var desc := GothUI.label(str(info.desc), 9, CanvaUI.TEAL_DIM)
 	desc.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	desc.offset_left = 50
-	desc.offset_right = 560
-	desc.offset_top = y + 24
-	desc.offset_bottom = y + ROW_H
+	desc.position = Vector2(x, y + 24.0)
+	desc.size = Vector2(TEXT_W, 20.0)
+	desc.clip_text = true
 	panel.add_child(desc)
 
-	var buy := GothUI.make_button("BUY", Vector2(BUTTON_W, ROW_H), 15)
-	buy.anchor_left = 1.0
-	buy.anchor_right = 1.0
-	buy.offset_left = -BUTTON_W - 40
-	buy.offset_right = -40
-	buy.offset_top = y + 4
-	buy.offset_bottom = y + 4 + ROW_H
+	var buy := GothUI.make_button("buy", Vector2(BTN_W, BTN_H), 18)
+	CanvaUI.style_serif_button(buy, 18)
+	buy.position = Vector2(button_x, y + 6.0)
+	buy.size = Vector2(BTN_W, BTN_H)
 	buy.pressed.connect(_on_press.bind(id))
 	panel.add_child(buy)
 
-	# Upgrades sit next to the buy button: same row, same rhythm.
-	var up := GothUI.make_button("UP", Vector2(UP_W, ROW_H), 14)
-	up.anchor_left = 1.0
-	up.anchor_right = 1.0
-	up.offset_left = -BUTTON_W - 40 - UP_W - 10
-	up.offset_right = -BUTTON_W - 50
-	up.offset_top = y + 4
-	up.offset_bottom = y + 4 + ROW_H
+	# Upgrades sit under the button once the echo is owned.
+	var up := GothUI.make_button("up", Vector2(BTN_W, UP_H), 14)
+	CanvaUI.style_serif_button(up, 14)
+	up.position = Vector2(button_x, y + BTN_H + 8.0)
+	up.size = Vector2(BTN_W, UP_H)
+	up.visible = false
 	up.pressed.connect(_on_upgrade.bind(id))
 	panel.add_child(up)
 
-	_rows.append({"id": id, "name": name_label, "desc": desc, "button": buy, "up": up})
+	_rows.append({"id": id, "name": name_label, "desc": desc, "button": buy,
+			"cost": cost, "up": up})
 
 
 func _add_close(panel: Control) -> void:
-	var btn := GothUI.close_button(40.0)
+	var btn := CanvaUI.plain_close(42.0, close)
 	btn.anchor_left = 1.0
 	btn.anchor_right = 1.0
-	btn.offset_left = -76
-	btn.offset_right = -36
-	btn.offset_top = 26
-	btn.offset_bottom = 66
-	btn.pressed.connect(close)
+	btn.offset_left = -68.0
+	btn.offset_right = -26.0
+	btn.offset_top = 20.0
+	btn.offset_bottom = 62.0
 	panel.add_child(btn)
 
 
@@ -196,12 +210,13 @@ func _on_upgrade(id: String) -> void:
 func _refresh() -> void:
 	if _coins == null:
 		return
-	_coins.text = "COINS: %d" % GameState.coins
-	_slots.text = "WORN %d/%d" % [GameState.echoes_equipped.size(), GameState.ECHO_SLOTS]
-	# A complete family says what it does for you.
+	_coins.text = "coins: %d" % GameState.coins
+	_slots.text = "worn: %d/%d" % [GameState.echoes_equipped.size(),
+			GameState.ECHO_SLOTS]
 	var bonus := GameState.family_bonus()
-	if not bonus.is_empty():
-		_slots.text += "    " + bonus
+	_bonus.text = bonus
+	_bonus.visible = not bonus.is_empty()
+
 	for row in _rows:
 		var id: String = row.id
 		var own: bool = GameState.has_echo(id)
@@ -210,37 +225,42 @@ func _refresh() -> void:
 		var button: Button = row.button
 		var name_label: Label = row.name
 		var desc: Label = row.desc
+		var cost_label: Label = row.cost
 		var up: Button = row.up
 		var level: int = GameState.echo_level(id)
-		name_label.text = str(GameState.ECHOES[id].name) + ("" if level == 0 else "  +%d" % level)
+
+		name_label.text = str(GameState.ECHOES[id].name).to_lower() \
+				+ ("" if level == 0 else " +%d" % level)
 		name_label.add_theme_color_override("font_color",
-			GothUI.CYAN if worn else GothUI.TEXT)
+				CanvaUI.TEAL if worn else CanvaUI.TEAL_DIM)
 		desc.text = GameState.echo_desc(id)
 		button.disabled = false
-		if not own:
-			var cost := GameState.echo_cost(id)
-			button.text = "BUY %d" % cost
-			button.disabled = GameState.coins < cost
-		elif worn:
-			button.text = "UNEQUIP"
-		elif full:
-			button.text = "FULL"
-			button.disabled = true
-		else:
-			button.text = "EQUIP"
 
-		# The upgrade button only exists for echoes you already own.
-		up.visible = own
-		up.disabled = false
 		if not own:
-			up.text = "UP"
+			var price := GameState.echo_cost(id)
+			button.text = "buy"
+			button.disabled = GameState.coins < price
+			cost_label.text = "%d coins" % price
+			cost_label.visible = true
+			up.visible = false
 		else:
+			cost_label.visible = false
+			up.visible = true
+			if worn:
+				button.text = "unequip"
+			elif full:
+				button.text = "full"
+				button.disabled = true
+			else:
+				button.text = "equip"
+
 			var up_cost := GameState.echo_upgrade_cost(id)
+			up.disabled = false
 			if up_cost <= 0:
-				up.text = "MAX"
+				up.text = "max"
 				up.disabled = true
 			else:
-				up.text = "UP %d" % up_cost
+				up.text = "up %d" % up_cost
 				up.disabled = GameState.coins < up_cost
 
 
