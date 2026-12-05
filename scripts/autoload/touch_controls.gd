@@ -66,6 +66,12 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# T toggles the overlay on desktop, so touch controls can be tried (and
+	# mouse-clicked) without a device or a command-line flag.
+	if event is InputEventKey and event.pressed and not event.echo \
+			and event.physical_keycode == KEY_T:
+		_on = not _on
+		return
 	if not _on or not _visible_now():
 		return
 	if event is InputEventScreenTouch:
