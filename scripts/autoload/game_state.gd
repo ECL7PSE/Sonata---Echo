@@ -304,7 +304,7 @@ func set_upgrade(key: String, level: int) -> void:
 
 ## Resets for a fresh run: coins and floor progress are lost, upgrades and
 ## echoes are kept.
-func reset() -> void:
+func reset(fresh: bool = false) -> void:
 	coins = 0
 	gems_collected.clear()
 	depth = 1
@@ -313,6 +313,9 @@ func reset() -> void:
 	floor_choice = ""
 	coin_value = 1
 	pending_save = false
+	if fresh:
+		upgrades = {"hp": 0, "atk": 0, "spd": 0}
+		echoes.clear()
 	coins_changed.emit(coins)
 	gems_changed.emit()
 	defeated_rooms.clear()

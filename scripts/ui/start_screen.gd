@@ -197,7 +197,7 @@ func _on_menu(action: String) -> void:
 			_start_game()
 		"new", "restart":
 			SaveManager.clear_save()
-			GameState.reset()
+			GameState.reset(true)
 			_play_prologue()
 		"settings":
 			_settings.visible = true
@@ -306,25 +306,25 @@ func _build_settings(root: Control) -> void:
 	CanvaUI.slider_row(panel, "note speed", 254.0, Settings.note_speed,
 			func(v: float) -> void: Settings.set_note_speed(v), 0.0, 1.0, 12.0, 0.5)
 
-	_difficulty_btn = GothUI.make_button("difficulty: normal", Vector2(342.0, 49.0), 20)
+	_difficulty_btn = GothUI.make_button("difficulty: normal", Vector2(342.0, 50.0), 20)
 	CanvaUI.skin_button(_difficulty_btn)
 	_difficulty_btn.anchor_left = 0.5
 	_difficulty_btn.anchor_right = 0.5
 	_difficulty_btn.offset_left = -171.0
 	_difficulty_btn.offset_right = 171.0
 	_difficulty_btn.offset_top = 296.0
-	_difficulty_btn.offset_bottom = 345.0
+	_difficulty_btn.offset_bottom = 346.0
 	_difficulty_btn.pressed.connect(_toggle_difficulty)
 	panel.add_child(_difficulty_btn)
 
-	_fullscreen_btn = GothUI.make_button("full screen", Vector2(342.0, 49.0), 20)
+	_fullscreen_btn = GothUI.make_button("full screen", Vector2(342.0, 50.0), 20)
 	CanvaUI.skin_button(_fullscreen_btn)
 	_fullscreen_btn.anchor_left = 0.5
 	_fullscreen_btn.anchor_right = 0.5
 	_fullscreen_btn.offset_left = -171.0
 	_fullscreen_btn.offset_right = 171.0
-	_fullscreen_btn.offset_top = 352.0
-	_fullscreen_btn.offset_bottom = 401.0
+	_fullscreen_btn.offset_top = 358.0
+	_fullscreen_btn.offset_bottom = 408.0
 	_fullscreen_btn.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_fullscreen_btn)
 

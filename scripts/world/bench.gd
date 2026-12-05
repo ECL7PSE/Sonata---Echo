@@ -132,7 +132,7 @@ func _build_menu() -> void:
 	rest.pressed.connect(_on_rest)
 	panel.add_child(rest)
 
-	var leave := _bench_button("Leave", Vector2(241.0, 216.0))
+	var leave := _bench_button("Leave", Vector2(244.0, 216.0))
 	leave.pressed.connect(_close)
 	panel.add_child(leave)
 
@@ -216,4 +216,4 @@ func _perform_rest() -> void:
 	_player.call("reset_health")
 	var save_manager := get_node_or_null("/root/SaveManager")
 	if save_manager != null:
-		save_manager.call("save_run", _player)
+		save_manager.call("save_run", _player, true)

@@ -31,9 +31,12 @@ func _run() -> void:
 	if music_bus < 0 or sfx_bus < 0:
 		problems.append("duel Music and SFX buses were not created")
 	else:
-		if not is_equal_approx(AudioServer.get_bus_volume_db(music_bus), 0.0) \
-				or not is_equal_approx(AudioServer.get_bus_volume_db(sfx_bus), -6.0):
-			problems.append("duel bus levels should be Music 0dB / SFX -6dB")
+		var want_music: float = old_music_db + float(BattleScript.MUSIC_VOLUME_DB)
+		var want_sfx: float = old_sfx_db + float(BattleScript.SFX_BUS_VOLUME_DB)
+		if not is_equal_approx(AudioServer.get_bus_volume_db(music_bus), want_music) \
+				or not is_equal_approx(AudioServer.get_bus_volume_db(sfx_bus), want_sfx):
+			problems.append("duel bus levels should trim the player's mix (want Music %.1fdB / SFX %.1fdB)"
+					% [want_music, want_sfx])
 		b._restore_duel_audio_buses()
 		if not is_equal_approx(AudioServer.get_bus_volume_db(music_bus), old_music_db) \
 				or not is_equal_approx(AudioServer.get_bus_volume_db(sfx_bus), old_sfx_db):
@@ -59,16 +62,18 @@ func _run() -> void:
 			problems.append("black note appeared before Slime music started")
 			break
 	if not b._pattern.is_empty():
-		b._chart_time = float(b._pattern[0]["time"]) \
-				- BattleScript.NOTE_TRAVEL_TIME + 0.05 \
+		# The travel time follows the player's note-speed setting, so derive it
+		# from the battle's own speed instead of the default-speed constant.
+		var travel: float = (float(BattleScript.JUDGE_Y) - float(BattleScript.TRACK_TOP)) / float(b._speed)
+		b._chart_time = float(b._pattern[0]["time"]) - travel + 0.05 \
 				+ BattleScript.CHART_SYNC_OFFSET
 		b._update_notes()
 		if not b._notes[0].visible or b._song_started:
 			problems.append("first note should scroll in during countdown pre-roll")
 		else:
 			var first_note_y: float = b._notes[0].position.y + BattleScript.NOTE_SIZE * 0.5
-			if first_note_y < BattleScript.TRACK_TOP \
-					or first_note_y > BattleScript.TRACK_TOP + 40.0:
+			if first_note_y < BattleScript.TRACK_TOP - 0.5 \
+					or first_note_y > BattleScript.TRACK_TOP + 0.05 * float(b._speed) + 1.0:
 				problems.append("first note should enter near the top of the rail")
 	if b._music != null and b._music.stream.resource_path != "res://audio/Music/Slime.ogg":
 		problems.append("duel did not use the edited Slime music")

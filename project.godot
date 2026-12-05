@@ -27,6 +27,7 @@ PauseMenu="*res://scripts/ui/pause_menu.gd"
 SaveManager="*res://scripts/autoload/save_manager.gd"
 _mcp_game_helper="*res://addons/godot_ai/runtime/game_helper.gd"
 SceneTransition="*res://scripts/autoload/scene_transition.gd"
+Ending="*res://scripts/ui/ending.gd"
 RoomManager="*res://scripts/world/room_manager.gd"
 TouchControls="*res://scripts/autoload/touch_controls.gd"
 

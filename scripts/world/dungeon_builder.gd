@@ -770,7 +770,31 @@ func _spawn_checkpoint(room_name: String, final := false) -> void:
 
 
 func _spawn_start_checkpoint() -> void:
+	# If a bench was rested at on this floor, put it back where it stood rather
+	# than in the hall. This is what makes a death respawn land on a real bench,
+	# not merely at its old coordinates.
+	var save := get_node_or_null("/root/SaveManager")
+	var state := get_node_or_null("/root/GameState")
+	if save != null and bool(save.get("has_checkpoint")) and state != null \
+			and int(save.get("checkpoint_depth")) == int(state.get("depth")):
+		var room_name := _room_at_world(save.get("checkpoint_pos"))
+		if not room_name.is_empty():
+			var final := room_name == "mimic_den"
+			_final_checkpoint_active = final
+			_spawn_checkpoint(room_name, final)
+			return
 	_spawn_checkpoint("hall", false)
+
+
+## The room containing a world position, or "" when it lies in a corridor or
+## outside the map.
+func _room_at_world(world_pos: Vector2) -> String:
+	var local := to_local(world_pos)
+	var cell := Vector2i(floori(local.x / GRID), floori(local.y / GRID))
+	for room_name in ROOMS:
+		if (ROOMS[room_name] as Rect2i).has_point(cell):
+			return room_name
+	return ""
 
 
 func _checkpoint_corner(room: Rect2i, upper_left: bool) -> Vector2:

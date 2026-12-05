@@ -34,9 +34,9 @@ const CORNER_W := 74.0
 const CONTENT_X := 30.0
 const CONTENT_W := 440.0
 const ECHO_CELL_W := 208.0
-const ECHO_CELL_H := 92.0
+const ECHO_CELL_H := 110.0
 const ECHO_GAP_X := 12.0
-const ECHO_STEP_Y := 100.0
+const ECHO_STEP_Y := 118.0
 
 # --- sheet palette: maroon ink on a dark rose wash
 const SHEET_TOP := Color("#2b0f20")
@@ -132,17 +132,9 @@ func _build() -> void:
 	root.add_child(dim)
 
 	# Portrait navy ledger with the single maroon rule across its top, exactly
-	# the Canva plate the pause and shop screens wear.
+	# the Canva plate the pause and shop screens wear. The rule stays inside the
+	# plate: it used to poke past both ends, which read as an overlapping outline.
 	_panel = CanvaUI.modal_panel(root, Vector2(PANEL_W, PANEL_H))
-
-	# The hairline pokes out past the plate at both ends, as in the mockup.
-	for d in [-1.0, 1.0]:
-		var overhang := ColorRect.new()
-		overhang.color = CanvaUI.MAROON
-		overhang.position = Vector2(-14.0 if d < 0.0 else PANEL_W, 0.0)
-		overhang.size = Vector2(14.0, 2.0)
-		overhang.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_panel.add_child(overhang)
 
 	# Skull-and-notes banner on the top edge, sized to sit beside the title
 	# rather than dominate it.
@@ -489,7 +481,6 @@ func _refresh_echoes() -> void:
 	var state := _game_state()
 	if state == null:
 		return
-	var echoes: Dictionary = state.get("ECHOES")
 	var owned: Array = state.get("echoes_owned")
 	var worn: Array = state.get("echoes_equipped")
 	var slots: int = int(state.get("ECHO_SLOTS"))
@@ -510,15 +501,9 @@ func _refresh_echoes() -> void:
 		_plate_into(_worn_box, box, Color("#2a1020"), SHEET_LINE)
 		if i < worn.size():
 			var icon := EchoIcon.new(str(worn[i]))
-			icon.position = box.position + Vector2((slot_w - 48.0) * 0.5, 6)
+			icon.position = box.position + Vector2((slot_w - 48.0) * 0.5, (slot_w - 48.0) * 0.5)
 			icon.size = Vector2(48, 48)
 			_worn_box.add_child(icon)
-			var tag := GothUI.label(str(echoes.get(worn[i], {}).get("name", "")), 10, GothUI.CYAN)
-			tag.position = box.position + Vector2(0, 56)
-			tag.size = Vector2(slot_w, 16)
-			tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_worn_box.add_child(tag)
 
 	# Nothing bought yet: say so instead of showing a catalogue.
 	if owned.is_empty():
@@ -554,7 +539,7 @@ func _add_echo_cell(id: String, cell: Rect2, owned: bool, worn: bool, cost: int)
 	_echoes_box.add_child(button)
 
 	var icon := EchoIcon.new(id)
-	icon.position = Vector2(10, 10)
+	icon.position = Vector2(10, 33)
 	icon.size = Vector2(44, 44)
 	icon.modulate = Color(1, 1, 1, 1) if owned else Color(1, 1, 1, 0.4)
 	button.add_child(icon)
@@ -570,17 +555,22 @@ func _add_echo_cell(id: String, cell: Rect2, owned: bool, worn: bool, cost: int)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(name_label)
 
-	var desc := GothUI.label(_wrap(str(info.get("desc", "")), 22), 11, GothUI.DIM)
-	desc.position = Vector2(56, 26)
-	desc.size = Vector2(146, 44)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Read the current-level wording, not the level-0 blurb, so an upgraded
+	# echo describes what it does now.
+	var desc_text := str(info.get("desc", ""))
+	if state != null:
+		desc_text = str(state.call("echo_desc", id))
+	var desc := GothUI.label(_wrap(desc_text, 18), 12, GothUI.DIM)
+	desc.position = Vector2(56, 27)
+	desc.size = Vector2(150, 58)
+	desc.autowrap_mode = TextServer.AUTOWRAP_OFF
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(desc)
 
 	var tag_text := "WORN" if worn else ("EQUIP" if owned else "buy at a bench - %d" % cost)
 	var tag := GothUI.label(tag_text, 11, GothUI.CRIMSON if worn else GothUI.DIM)
-	tag.position = Vector2(56, 72)
-	tag.size = Vector2(146, 16)
+	tag.position = Vector2(56, 88)
+	tag.size = Vector2(142, 16)
 	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(tag)
 
@@ -597,6 +587,7 @@ func _wrap(text: String, width: int) -> String:
 		else:
 			line = word if line.is_empty() else line + " " + word
 	return out + line
+
 
 func _on_echo_pressed(id: String) -> void:
 	var state := _game_state()

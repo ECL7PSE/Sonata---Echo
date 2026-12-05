@@ -20,7 +20,7 @@ const PANEL_W := 820.0
 const PANEL_H := 470.0
 const PANEL_DROP := 10.0
 const ROW_Y := 154.0
-const ROW_STEP := 68.0
+const ROW_STEP := 72.0
 const COL_X := [42.0, 420.0]
 const BTN_X := [310.0, 688.0]
 const TEXT_W := 262.0
@@ -171,7 +171,7 @@ func _add_row(panel: Control, id: String, x: float, y: float,
 	# Upgrades sit under the button once the echo is owned.
 	var up := GothUI.make_button("up", Vector2(BTN_W, UP_H), 14)
 	CanvaUI.style_serif_button(up, 14)
-	up.position = Vector2(button_x, y + BTN_H + 8.0)
+	up.position = Vector2(button_x, y + BTN_H + 12.0)
 	up.size = Vector2(BTN_W, UP_H)
 	up.visible = false
 	up.pressed.connect(_on_upgrade.bind(id))

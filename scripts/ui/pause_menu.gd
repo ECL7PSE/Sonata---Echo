@@ -13,10 +13,15 @@ const GothUI := preload("res://scripts/ui/gothic_ui.gd")
 const CanvaUI := preload("res://scripts/ui/canva_ui.gd")
 
 const TITLE_ART := "res://Assets/UI/paused_title.png"
-const PANEL_SIZE := Vector2(760.0, 524.0)
-const BTN_H := 44.0
+const PANEL_SIZE := Vector2(760.0, 576.0)
+## One width, height and gap for every action, so the stack reads as a column
+## rather than a ragged set of plates. The same rhythm is used by the settings
+## modal and the shop's stacked buttons.
+const BTN_W := 320.0
+const BTN_H := 50.0
+const BTN_GAP := 12.0
+const BTN_TOP := 252.0
 const BTN_FONT := 20
-const FULL_MIN_W := 280.0
 
 var _root: Control
 var _music: HSlider
@@ -75,35 +80,35 @@ func _build() -> void:
 			Settings.note_speed,
 			func(v: float) -> void: Settings.set_note_speed(v), -15.0, 1.0, 12.0, 0.5)
 
-	_difficulty = GothUI.make_button("", Vector2(280.0, BTN_H), BTN_FONT)
+	_difficulty = GothUI.make_button("", Vector2(BTN_W, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(_difficulty, true)
-	_centre(_difficulty, 280.0, 266.0, BTN_H)
+	_centre(_difficulty, BTN_W, BTN_TOP, BTN_H)
 	_difficulty.pressed.connect(_toggle_difficulty)
 	panel.add_child(_difficulty)
 
-	_full = GothUI.make_button("", Vector2(280.0, BTN_H), BTN_FONT)
+	_full = GothUI.make_button("", Vector2(BTN_W, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(_full, true)
-	_centre(_full, 280.0, 316.0, BTN_H)
+	_centre(_full, BTN_W, BTN_TOP + (BTN_H + BTN_GAP), BTN_H)
 	_full.pressed.connect(_toggle_fullscreen)
 	panel.add_child(_full)
 
 	# Touch players have no inventory key, so the pause menu carries it. The
 	# inventory draws under this menu (layer 10 vs 30), so this closes first.
-	var inventory := GothUI.make_button("inventory", Vector2(280.0, BTN_H), BTN_FONT)
+	var inventory := GothUI.make_button("inventory", Vector2(BTN_W, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(inventory, true)
-	_centre(inventory, 280.0, 366.0, BTN_H)
+	_centre(inventory, BTN_W, BTN_TOP + (BTN_H + BTN_GAP) * 2.0, BTN_H)
 	inventory.pressed.connect(_open_inventory)
 	panel.add_child(inventory)
 
-	var resume := GothUI.make_button("resume", Vector2(210.0, BTN_H), BTN_FONT)
+	var resume := GothUI.make_button("resume", Vector2(BTN_W, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(resume, true)
-	_centre(resume, 210.0, 414.0, BTN_H)
+	_centre(resume, BTN_W, BTN_TOP + (BTN_H + BTN_GAP) * 3.0, BTN_H)
 	resume.pressed.connect(close)
 	panel.add_child(resume)
 
-	var quit := GothUI.make_button("quit to menu", Vector2(220.0, BTN_H), BTN_FONT)
+	var quit := GothUI.make_button("quit to menu", Vector2(BTN_W, BTN_H), BTN_FONT)
 	CanvaUI.skin_button(quit, true)
-	_centre(quit, 220.0, 462.0, BTN_H)
+	_centre(quit, BTN_W, BTN_TOP + (BTN_H + BTN_GAP) * 4.0, BTN_H)
 	quit.pressed.connect(_quit_to_menu)
 	panel.add_child(quit)
 
@@ -155,14 +160,12 @@ func _sync() -> void:
 	_set_full_label("fullscreen:on" if Settings.fullscreen else "fullscreen:off")
 
 
-## Keeps the fullscreen button centred while letting it grow for its label.
+## Keeps the fullscreen plate on the same width as the rest of the stack; its
+## label is short enough that the fixed width always fits.
 func _set_full_label(text: String) -> void:
 	_full.text = text
-	var text_w := GothUI.FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1,
-			BTN_FONT).x
-	var w := maxf(FULL_MIN_W, text_w + 56.0)
-	_full.offset_left = -w * 0.5
-	_full.offset_right = w * 0.5
+	_full.offset_left = -BTN_W * 0.5
+	_full.offset_right = BTN_W * 0.5
 
 
 func open() -> void:

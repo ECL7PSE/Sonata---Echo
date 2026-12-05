@@ -66,10 +66,13 @@ const BAR_X := 48.0
 const BAR_Y := 86.0
 const BAR_GAP := 12.0
 const BAR_FRAME_W := 260.0
-## Where the duelists stand, and how big they are drawn.
+## Where the duelists stand, and how big they are drawn. The player keeps a
+## fixed left margin; the enemy is centered in the free strip to the right of
+## the board (see _enemy_home_x).
 const PORTRAIT_X_PLAYER := 190.0
-const PORTRAIT_X_ENEMY := 962.0
 const PORTRAIT_Y := 430.0
+## Clear space kept between a wide enemy sprite and the board / screen edge.
+const PORTRAIT_GAP := 20.0
 const PORTRAIT_H := 215.0
 const ROW_COLORS := [Color("#d42434"), Color("#f2eef7"), Color("#9a6cf0"), Color("#f0b429")]
 const RED := Color("#d42434")
@@ -153,12 +156,13 @@ var _previous_sfx_bus_volume_db := 0.0
 var _phase := 1
 ## Set once phase 2 has begun so the transformation can never run a second time.
 var _phase_2_started := false
-## Horizontal offset applied to the rhythm board on mobile so the board is
-## centered on the actual viewport instead of the 1152px desktop design width.
-## Zero on desktop (PC layout untouched), non-zero on mobile.
+## Horizontal offset applied to the rhythm board so its outer frame stays
+## centered on the actual viewport width. Recalculated whenever the window
+## changes size; exactly zero at the 1152px desktop design width.
 var _track_offset_x := 0.0
-## Dynamically computed lane centers (desktop: LANE_CENTER; mobile: shifted by
-## _track_offset_x so the whole board stays centered).
+## The highway layer. Every board element lives here so one position shift keeps
+## the whole board centered. Lane centres are the design-space values.
+var _board: Control = null
 var _lane_centers: Array[float] = []
 
 
@@ -324,12 +328,12 @@ func _make_beat_markers() -> void:
 		d.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		d.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		d.position = Vector2(
-				576.0 + _track_offset_x - total * 0.5 + float(i) * (dot_w + dot_gap), 14.0)
+				576.0 - total * 0.5 + float(i) * (dot_w + dot_gap), 14.0)
 		d.size = Vector2(dot_w, dot_h)
 		d.pivot_offset = d.size * 0.5
 		d.modulate = Color(ROW_COLORS[i], 0.85)
 		d.z_index = 5
-		_root.add_child(d)
+		_board.add_child(d)
 		_beat_dots.append(d)
 
 
@@ -369,31 +373,61 @@ func _build() -> void:
 	_root.visible = false
 	add_child(_root)
 
-	# Center the rhythm board on the actual viewport (mobile) instead of the
-	# 1152px desktop design width. Desktop keeps TRACK_X / LANE_CENTER as-is.
-	if OS.has_feature("mobile"):
-		var vp := get_viewport().get_visible_rect().size
-		# Board spans TRACK_X - 10 to TRACK_X + TRACK_W + 10 = width TRACK_W + 20.
-		# Center it: board_left = vp.x / 2 - (TRACK_W + 20) / 2
-		# board_left = TRACK_X - 10 + offset, so offset = vp.x/2 - (TRACK_W+20)/2 - TRACK_X + 10
-		_track_offset_x = vp.x * 0.5 - (TRACK_W + 20.0) * 0.5 - TRACK_X + 10.0
-	else:
-		_track_offset_x = 0.0
-	# Build the dynamic lane centers from TRACK_X + offset.
-	_lane_centers = []
-	for i in LANES:
-		_lane_centers.append(TRACK_X + _track_offset_x + LANE_W * (i + 0.5))
-
 	var dim := ColorRect.new()
 	dim.color = Color(0.02, 0.01, 0.04, 0.72)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(dim)
 
+	# The board lives on its own full-rect layer so it can slide horizontally to
+	# stay centered in any viewport width (wide windows and mobile). At the
+	# 1152px desktop design width the computed offset is exactly zero. It is
+	# added after the dim so the whole highway stays above the backdrop.
+	_board = Control.new()
+	_board.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_board.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_board)
+	_layout_board()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_layout_board):
+		vp.size_changed.connect(_layout_board)
+	# Lane centres are design-space values; the board layer carries the offset.
+	_lane_centers = []
+	for i in LANES:
+		_lane_centers.append(TRACK_X + LANE_W * (i + 0.5))
+
 	_init_sfx()
 	_build_highway()
 	_build_hud()
 	_build_player_bar()
+
+
+## Slides the highway layer so the board's outer frame is centered in the
+## visible viewport. Called at build time and again whenever the window resizes.
+func _layout_board() -> void:
+	if _board == null or not is_inside_tree():
+		return
+	var vp := get_viewport()
+	if vp == null:
+		return
+	var width := vp.get_visible_rect().size.x
+	# The frame spans TRACK_X - 10 .. TRACK_X + TRACK_W + 10.
+	_track_offset_x = width * 0.5 - (TRACK_W + 20.0) * 0.5 - (TRACK_X - 10.0)
+	_board.position = Vector2(_track_offset_x, 0.0)
+	_reposition_duelists()
+
+
+## Keeps the duelists framed against the centered board when the window changes
+## size. The player keeps its left margin; the enemy mirrors it on the right.
+func _reposition_duelists() -> void:
+	if _player_portrait != null and is_instance_valid(_player_portrait):
+		_player_portrait.position.x = PORTRAIT_X_PLAYER
+		_player_portrait.set_meta("home_x", PORTRAIT_X_PLAYER)
+	if _enemy_portrait != null and is_instance_valid(_enemy_portrait):
+		_apply_portrait_fit(_enemy_portrait)
+		var x := _enemy_home_x()
+		_enemy_portrait.position.x = x
+		_enemy_portrait.set_meta("home_x", x)
 
 
 func _build_highway() -> void:
@@ -404,20 +438,20 @@ func _build_highway() -> void:
 	style.set_border_width_all(2)
 	style.set_corner_radius_all(0)
 	frame.add_theme_stylebox_override("panel", style)
-	frame.position = Vector2(TRACK_X + _track_offset_x - 10, TRACK_TOP - 10)
+	frame.position = Vector2(TRACK_X - 10, TRACK_TOP - 10)
 	frame.size = Vector2(TRACK_W + 20, JUDGE_Y + 94 - (TRACK_TOP - 10))
 	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(frame)
+	_board.add_child(frame)
 
 	var lane_h := JUDGE_Y - TRACK_TOP
 	for i in LANES:
-		var lane_x := TRACK_X + _track_offset_x + i * LANE_W
+		var lane_x := TRACK_X + i * LANE_W
 		var glow := ColorRect.new()
 		glow.color = Color(ROW_COLORS[i], 0.0)
 		glow.position = Vector2(lane_x, TRACK_TOP)
 		glow.size = Vector2(LANE_W, lane_h)
 		glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_root.add_child(glow)
+		_board.add_child(glow)
 		_lane_glow.append(glow)
 
 		if i > 0:
@@ -426,7 +460,7 @@ func _build_highway() -> void:
 			div.position = Vector2(lane_x, TRACK_TOP)
 			div.size = Vector2(1, lane_h)
 			div.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_root.add_child(div)
+			_board.add_child(div)
 
 	# winged skull crest straddling the highway's top edge, sitting just above
 	# the border and small enough to clear the beat markers and the health bars
@@ -439,31 +473,31 @@ func _build_highway() -> void:
 		c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		c.stretch_mode = TextureRect.STRETCH_SCALE
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.position = Vector2(576.0 + _track_offset_x - cw * 0.5, TRACK_TOP - ch * 0.5 - 22.0)
+		c.position = Vector2(576.0 - cw * 0.5, TRACK_TOP - ch * 0.5 - 22.0)
 		c.size = Vector2(cw, ch)
-		_root.add_child(c)
+		_board.add_child(c)
 
 	_hit_glow = ColorRect.new()
 	_hit_glow.color = Color(TEAL, 0.13)
-	_hit_glow.position = Vector2(TRACK_X + _track_offset_x, JUDGE_Y - 10)
+	_hit_glow.position = Vector2(TRACK_X, JUDGE_Y - 10)
 	_hit_glow.size = Vector2(TRACK_W, 20)
 	_hit_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_hit_glow)
+	_board.add_child(_hit_glow)
 
 	_hit_line = ColorRect.new()
 	_hit_line.color = TEAL
-	_hit_line.position = Vector2(TRACK_X + _track_offset_x, JUDGE_Y - 1)
+	_hit_line.position = Vector2(TRACK_X, JUDGE_Y - 1)
 	_hit_line.size = Vector2(TRACK_W, 2)
 	_hit_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(_hit_line)
+	_board.add_child(_hit_line)
 
 	_countdown_label = _label("", 22, Color.WHITE)
 	_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_countdown_label.position = Vector2(TRACK_X + _track_offset_x, (TRACK_TOP + JUDGE_Y) * 0.5 - 17.0)
+	_countdown_label.position = Vector2(TRACK_X, (TRACK_TOP + JUDGE_Y) * 0.5 - 17.0)
 	_countdown_label.size = Vector2(TRACK_W, 34.0)
 	_countdown_label.z_index = 20
 	_countdown_label.visible = false
-	_root.add_child(_countdown_label)
+	_board.add_child(_countdown_label)
 
 	# Four beat markers above the rail, retained as a live rhythm cue.
 	_make_beat_markers()
@@ -494,7 +528,7 @@ func _build_highway() -> void:
 		key_text.position = Vector2(2.0, 8.0)
 		key_text.size = Vector2(62.0, 34.0)
 		cap.add_child(key_text)
-		_root.add_child(cap)
+		_board.add_child(cap)
 
 
 func _build_hud() -> void:
@@ -530,13 +564,13 @@ func _build_hud() -> void:
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# Centred under the rail: the old right-hand box clipped the score at the
 	# screen edge and left a stray letter beside the enemy.
-	_combo_label.offset_left = TRACK_X + _track_offset_x
-	_combo_label.offset_right = TRACK_X + _track_offset_x + TRACK_W
+	_combo_label.offset_left = TRACK_X
+	_combo_label.offset_right = TRACK_X + TRACK_W
 	_combo_label.offset_top = 568
 	_combo_label.offset_bottom = 608
 	_combo_label.visible = false
 	_combo_label.z_index = 6
-	_root.add_child(_combo_label)
+	_board.add_child(_combo_label)
 
 func _clear_duelists() -> void:
 	for p in [_player_portrait, _enemy_portrait]:
@@ -555,7 +589,28 @@ func _build_duelists() -> void:
 	_duel_box_w = 0.0
 	# Both duelists face the camera: the rail is the fight, not a side view.
 	_player_portrait = _portrait_from(_player, false, PORTRAIT_X_PLAYER)
-	_enemy_portrait = _portrait_from(_enemy, true, PORTRAIT_X_ENEMY)
+	_enemy_portrait = _portrait_from(_enemy, true, _enemy_home_x())
+
+
+## The space to the right of the board, inset from its frame and from the screen
+## edge. Every enemy is centered inside it, so the portrait stays clear of the
+## lanes no matter how wide its sprite is.
+func _enemy_slot() -> Vector2:
+	var width := 1152.0
+	var vp := get_viewport()
+	if vp != null:
+		width = vp.get_visible_rect().size.x
+	var left := TRACK_X + TRACK_W + 10.0 + _track_offset_x + PORTRAIT_GAP
+	var right := width - PORTRAIT_GAP
+	return Vector2(left, maxf(left, right))
+
+
+## The enemy mirrors the player across the centered board: it is placed in the
+## middle of the free strip on the right. At the 1152 design width this is 985,
+## and it follows the board on any wider viewport.
+func _enemy_home_x() -> float:
+	var slot := _enemy_slot()
+	return (slot.x + slot.y) * 0.5
 
 
 ## `leans_left` only steers the battered lean toward the centre of the screen.
@@ -625,17 +680,34 @@ func _fit_portrait(node: CanvasItem, img: Image, fw: float, fh: float, is_enemy:
 			centre = Vector2(used.get_center()) - Vector2(fw, fh) * 0.5
 			body_h = float(used.size.y)
 			body_w = float(used.size.x)
-	var portrait_scale: float
+	# The player sets the shared box; the enemy is fitted into it below.
+	if not is_enemy:
+		_duel_box_w = PORTRAIT_H * body_w / body_h
+	node.set_meta("fit_centre", centre)
+	node.set_meta("fit_body_w", body_w)
+	node.set_meta("fit_body_h", body_h)
+	node.set_meta("fit_is_enemy", is_enemy)
+	_apply_portrait_fit(node)
+
+
+## Scales a portrait to the shared duelist box. An enemy is additionally capped
+## to the free strip right of the board, so a wide sprite (a bat's wings, say)
+## is pulled in instead of overlapping the lanes.
+func _apply_portrait_fit(node: CanvasItem) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var body_w := float(node.get_meta("fit_body_w", 1.0))
+	var body_h := float(node.get_meta("fit_body_h", 1.0))
+	var centre: Vector2 = node.get_meta("fit_centre", Vector2.ZERO)
+	var is_enemy := bool(node.get_meta("fit_is_enemy", false))
+	var portrait_scale := clampf(PORTRAIT_H / body_h, 0.5, 12.0)
 	if is_enemy and _duel_box_w > 0:
 		# Enemies keep the player's height so the two duelists read at one size;
-		# only a truly oversized sprite is pulled in, and it may still be wider
-		# than the player's body.
+		# only a sprite too wide for its strip is pulled in further.
+		var slot := _enemy_slot()
+		var slot_w := maxf(48.0, slot.y - slot.x)
 		portrait_scale = clampf(minf(PORTRAIT_H / body_h,
-				_duel_box_w * 2.0 / body_w), 0.5, 12.0)
-	else:
-		# Player: sets the shared box, keeps the existing look exactly.
-		portrait_scale = clampf(PORTRAIT_H / body_h, 0.5, 12.0)
-		_duel_box_w = PORTRAIT_H * body_w / body_h
+				minf(_duel_box_w * 2.0, slot_w) / body_w), 0.5, 12.0)
 	node.scale = Vector2.ONE * portrait_scale
 	node.set("offset", -centre)
 
@@ -804,8 +876,13 @@ func _configure_duel_audio_buses() -> void:
 		_previous_music_bus_volume_db = AudioServer.get_bus_volume_db(music_bus)
 		_previous_sfx_bus_volume_db = AudioServer.get_bus_volume_db(sfx_bus)
 		_duel_bus_mix_saved = true
-	AudioServer.set_bus_volume_db(music_bus, MUSIC_VOLUME_DB)
-	AudioServer.set_bus_volume_db(sfx_bus, SFX_BUS_VOLUME_DB)
+	# Apply the duel balance as a TRIM on top of the player's own volume. Setting
+	# the buses to absolute levels here used to ignore the pause-menu sliders, so
+	# a low music or sound setting still blasted at full level during a duel.
+	AudioServer.set_bus_volume_db(music_bus,
+			_previous_music_bus_volume_db + MUSIC_VOLUME_DB)
+	AudioServer.set_bus_volume_db(sfx_bus,
+			_previous_sfx_bus_volume_db + SFX_BUS_VOLUME_DB)
 
 
 func _restore_duel_audio_buses() -> void:
@@ -1220,7 +1297,7 @@ func _build_notes() -> void:
 		art.size = n.size
 		n.add_child(art)
 
-		_root.add_child(n)
+		_board.add_child(n)
 		_notes.append(n)
 
 
@@ -1256,7 +1333,7 @@ func _build_black_notes() -> void:
 			style.set_corner_radius_all(2)
 			plate.add_theme_stylebox_override("panel", style)
 			note.add_child(plate)
-		_root.add_child(note)
+		_board.add_child(note)
 		_black_notes.append(note)
 
 
@@ -1315,8 +1392,9 @@ func _process(delta: float) -> void:
 		# eases in and out so the motion never snaps.
 		var beat_jab := sin(bp * PI) * 6.0
 		_enemy_recoil *= exp(-delta * 5.0)
+		var enemy_home := float(_enemy_portrait.get_meta("home_x", _enemy_home_x()))
 		_enemy_portrait.position = Vector2(
-				PORTRAIT_X_ENEMY + sin(_bob * 1.1) * 4.0
+				enemy_home + sin(_bob * 1.1) * 4.0
 					- beat_jab + _enemy_recoil * 9.0,
 				PORTRAIT_Y + sin(_bob * 1.4 + 1.3) * 2.5 - beat_jab * 0.15)
 		_enemy_portrait.rotation = _slump(_enemy_portrait) \
@@ -1817,9 +1895,18 @@ func _end(result: StringName = &"") -> void:
 		_finish_battle_at_black()
 		get_tree().paused = false
 		last_result = &"aborted"
+	# Capture this before _finish_duel_victory clears _enemy: only the final
+	# (phase 2) Lich King victory rolls the ending.
+	var final_boss := _phase >= 2 \
+			and _enemy != null and is_instance_valid(_enemy) \
+			and bool(_enemy.get("boss"))
 	_ending = false
 	if transitioned and last_result == &"victory":
 		await _finish_duel_victory()
+		if final_boss and last_result == &"victory":
+			var ending := get_node_or_null("/root/Ending")
+			if ending != null and ending.has_method("play"):
+				ending.call("play")
 
 
 func _finish_duel_victory() -> void:

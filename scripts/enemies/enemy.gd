@@ -73,6 +73,13 @@ const SCALE_BY_SPRITE_COUNT := {
 }
 const SPRITE_SPACING := 24.0
 const BOSS_ENEMY_SCALE := 1.6
+## The player's body sits at z 4 (Z_ACTORS in the dungeon builder). The boss is
+## far taller than the player, so it is y-sorted by hand: the player draws in
+## front of the robe from the south, and the robe covers them from the north.
+## Without this the player always sat on top of the Lich and looked like they
+## were walking over it.
+const Z_BOSS_BEHIND := 3
+const Z_BOSS_FRONT := 5
 const INTERACTION_PADDING := 4.0
 const FLYING_SPECIES := ["BAT", "FLYING_EYE"]
 const FLY_BOB_AMPLITUDE := 2.0
@@ -104,6 +111,9 @@ func _ready() -> void:
 	_scale = float(data["scale"]) * count_scale
 	if boss:
 		_scale *= BOSS_ENEMY_SCALE
+		# Absolute layer, so the boss never inherits the spawn container's z.
+		z_as_relative = false
+		z_index = Z_BOSS_FRONT
 
 	var body: Vector2i = data.get("body", Vector2i(16, 16))
 	_body_w = float(body.x) * _scale
@@ -402,7 +412,18 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
 		return
+	_update_boss_depth()
 	_battle_cooldown = maxf(_battle_cooldown - delta, 0.0)
+
+
+## Manual y-sort for the boss only: its feet are the node origin, so a player
+## whose feet are lower on screen is in front of the robe, and one whose feet
+## are higher is behind it. Small monsters keep the default layering.
+func _update_boss_depth() -> void:
+	if not boss or player == null or not is_instance_valid(player):
+		return
+	z_index = Z_BOSS_BEHIND \
+			if player.global_position.y > global_position.y else Z_BOSS_FRONT
 
 
 func damage_amount() -> int:

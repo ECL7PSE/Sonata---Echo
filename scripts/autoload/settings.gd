@@ -7,6 +7,9 @@ extends Node
 ## restart.
 
 const PATH := "user://settings.cfg"
+## The duel code and the audio manager share these design levels, so the fader
+## scales around the mix the game was built at instead of replacing it with 0 dB.
+const AudioManager := preload("res://scripts/autoload/audio_manager.gd")
 
 var music := 1.0
 var sfx := 1.0
@@ -111,4 +114,13 @@ func _set_bus(bus: String, value: float) -> void:
 	var idx := AudioServer.get_bus_index(bus)
 	if idx < 0:
 		return
-	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(value, 0.001)))
+	var linear := clampf(value, 0.0, 1.0)
+	# The bottom of the travel is true silence; the rest is shaped so the quiet
+	# half is actually quiet. A plain linear fader sat at -26 dB near the bottom,
+	# which still reads as loud on the game's full-scale music and SFX clips.
+	if linear <= 0.001:
+		AudioServer.set_bus_mute(idx, true)
+		return
+	AudioServer.set_bus_mute(idx, false)
+	var base := AudioManager.MUSIC_DB if bus == "Music" else AudioManager.SFX_DB
+	AudioServer.set_bus_volume_db(idx, base + linear_to_db(linear * linear))
