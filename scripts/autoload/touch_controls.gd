@@ -19,6 +19,7 @@ const STICK_KNOB := 32.0
 const STICK_DEADZONE := 0.22
 const ACTION_RADIUS := 66.0
 const CHEST_RADIUS := 36.0
+const MAP_RADIUS := 30.0
 const SETTINGS_RADIUS := 26.0
 const EDGE := 46.0
 
@@ -33,7 +34,7 @@ var _on := false
 var _stick_touch := -1
 var _stick_origin := Vector2.ZERO
 var _stick_vector := Vector2.ZERO
-var _touches := {}  # touch index -> "action" | "chest" | "settings"
+var _touches := {}  # touch index -> "action" | "chest" | "map" | "settings"
 var _pressed := {}  # action name -> true while a touch holds it
 var _boxes := {}  # edge colour -> cached StyleBoxFlat
 
@@ -102,6 +103,11 @@ func _chest_center() -> Vector2:
 	return Vector2(EDGE + CHEST_RADIUS, _canvas.size.y * 0.5)
 
 
+func _map_center() -> Vector2:
+	# Under the chest, still on the left edge and clear of the stick zone.
+	return Vector2(EDGE + MAP_RADIUS, _canvas.size.y * 0.5 + 96.0)
+
+
 func _settings_center() -> Vector2:
 	# Upper-right corner, opposite the player's health bar (top-left).
 	# Uses canvas size so it stays correct on any mobile viewport/aspect ratio.
@@ -124,6 +130,10 @@ func _settings_rect() -> Rect2:
 	return _centred(_settings_center(), SETTINGS_RADIUS * 2.0)
 
 
+func _map_rect() -> Rect2:
+	return _centred(_map_center(), MAP_RADIUS * 2.0)
+
+
 ## Fingers are fatter than plates, so every button is hit with extra padding.
 func _hit(rect: Rect2, pos: Vector2, pad := 16.0) -> bool:
 	return rect.grow(pad).has_point(pos)
@@ -141,9 +151,17 @@ func _touch_down(index: int, pos: Vector2) -> void:
 		return
 	if _hit(_chest_rect(), pos, 14.0):
 		_touches[index] = "chest"
-		# Chest button opens the map (same interface the M button used on
-		# mobile). Reuses the existing SaveManager.toggle_map() so the chest
-		# and map share one code path.
+		# Chest button opens the inventory panel. InventoryUI is a scene node
+		# in the dungeon, not an autoload.
+		var scene := get_tree().current_scene
+		var items: Node = scene.get_node_or_null("InventoryUI") if scene != null else null
+		if items == null:
+			items = get_node_or_null("/root/InventoryUI")
+		if items != null:
+			items.call("toggle")
+		return
+	if _hit(_map_rect(), pos, 14.0):
+		_touches[index] = "map"
 		var save := get_node_or_null("/root/SaveManager")
 		if save != null:
 			save.call("toggle_map")
@@ -236,6 +254,7 @@ func _draw_controls() -> void:
 	_button(_action_rect(), RED, "E", 40)
 	_button(_chest_rect(), GOLD, "", 24)
 	_chest_icon()
+	_button(_map_rect(), TEAL, "M", 24)
 	_button(_settings_rect(), GREY, "II", 20)
 
 
